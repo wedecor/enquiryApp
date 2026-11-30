@@ -1,17 +1,16 @@
 {
-  "version": "2.0.57",
-  "buildNumber": 88,
-  "releaseDate": "2026-11-22",
-  "releaseNotes": "First WhatsApp open on a phone: text + number only (saves contact if allowed). Image card on later opens. Use the versioned download link.",
-  "downloadUrl": "https://wedecorenquries.web.app/android/we-decor-enquiries-2.0.57-88.apk",
-  "sha256": "0124261102f28e3e90e757adb480a2dad625be7cf5e8b962828d36b92d3a1078",
+  "version": "2.0.58",
+  "buildNumber": 89,
+  "releaseDate": "2026-11-30",
+  "releaseNotes": "WhatsApp on a New enquiry moves it to In Talks. Editing an enquiry updates the We Decor device contact name. Analytics Trends shows a date-wise enquiry count table.",
+  "downloadUrl": "https://wedecorenquries.web.app/android/we-decor-enquiries-2.0.58-89.apk",
+  "sha256": "a4f43946f7b635408aa321c02175f4003e002bcdf618cf302d4d625ba3b7a82d",
   "forceUpdate": true,
   "minSupportedBuildNumber": 88,
   "features": [
-    "First WhatsApp tap: text-only with number attached",
-    "Saves contact on first WhatsApp open when permission allows"
+    "WhatsApp open on New promotes status to In Talks",
+    "App-created contacts rename when enquiry name/date changes",
+    "Analytics Trends: date-wise enquiry counts"
   ],
-  "bugFixes": [
-    "Avoids Forward sheet with no number on first open on another staff phone"
-  ]
+  "bugFixes": []
 }
