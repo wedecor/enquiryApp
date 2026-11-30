@@ -25,8 +25,10 @@ void main() {
     expect(find.text('190 enquiries in this range'), findsOneWidget);
     expect(find.text('Fri, 20 Nov 2026'), findsOneWidget);
     expect(find.text('Sun, 1 Nov 2026'), findsNothing);
+    await tester.ensureVisible(find.text('Show all 20'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Show all 20'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('Sun, 1 Nov 2026'), findsOneWidget);
   });
 }
