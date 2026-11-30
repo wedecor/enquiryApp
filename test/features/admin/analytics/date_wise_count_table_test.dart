@@ -12,9 +12,7 @@ void main() {
   });
 
   testWidgets('newest first, total, show all', (tester) async {
-    final data = [
-      for (var i = 0; i < 20; i++) SeriesPoint(x: DateTime(2026, 11, 1 + i), count: i),
-    ];
+    final data = [for (var i = 0; i < 20; i++) SeriesPoint(x: DateTime(2026, 11, 1 + i), count: i)];
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
