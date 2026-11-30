@@ -12,6 +12,7 @@ import 'analytics_format.dart';
 import 'analytics_state_views.dart';
 import 'app_usage_section.dart';
 import 'breakdown_charts.dart';
+import 'date_wise_count_table.dart';
 import 'line_trend_chart.dart';
 import 'pipeline_sections.dart';
 import 'recent_enquiries_table.dart';
@@ -97,6 +98,10 @@ class AnalyticsTrendsTab extends StatelessWidget {
           title: 'Enquiries Over Time',
           subtitle:
               '${formatAnalyticsDateRange(state.filters.dateRange)} • ${TimeBucket.fromDateRange(state.filters.dateRange).label} view',
+        ),
+        DateWiseCountTable(
+          data: state.timeSeries,
+          bucket: TimeBucket.fromDateRange(state.filters.dateRange),
         ),
       ],
     );

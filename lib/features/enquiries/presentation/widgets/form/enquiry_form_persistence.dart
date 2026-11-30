@@ -1169,6 +1169,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
         customerPhone: newCustomerPhone,
         whatsappPhone: _currentWhatsapp,
         eventDate: newEventDate,
+        updateExisting: true,
       );
     }
 

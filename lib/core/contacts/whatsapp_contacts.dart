@@ -132,6 +132,21 @@ class WhatsAppContacts {
     }
   }
 
+  /// Renames a We Decor-created contact for [phone] to [name]. Hand-saved
+  /// contacts are never touched (native side checks for "We Decor").
+  static Future<bool> updateContactName({required String name, required String phone}) async {
+    if (!_isAndroid) return false;
+    try {
+      final result = await _invoke('updateContactName', {'name': name, 'phone': phone});
+      return result == true;
+    } on PlatformException catch (e) {
+      Log.w('WhatsAppContacts: updateContactName failed', data: {'error': e.message});
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   /// Device-contact label: `{name} – We Decor` or `{name} – We Decor · 12 Jan 2026`.
   static String contactDisplayName(String? fullName, {DateTime? eventDate}) {
     final n = (fullName ?? '').trim();
@@ -161,7 +176,8 @@ class WhatsAppContacts {
   }
 
   /// Best-effort: if permitted and the number is not already saved, insert a
-  /// device-only contact. Never throws; enquiry save must not depend on this.
+  /// device-only contact. With [updateExisting], an app-created contact that
+  /// already exists is renamed to the current name/date. Never throws; enquiry save must not depend on this.
   ///
   /// Prefers [whatsappPhone] when set, otherwise [customerPhone].
   static Future<bool> saveCustomerIfNeeded({
@@ -171,6 +187,7 @@ class WhatsAppContacts {
     String? whatsappPhone,
     DateTime? eventDate,
     ContactLauncher? launcher,
+    bool updateExisting = false,
   }) async {
     if (!_isAndroid) return false;
     try {
@@ -191,9 +208,12 @@ class WhatsAppContacts {
         return false;
       }
 
-      if (await isInContacts(digits)) return true;
-
       final name = contactDisplayName(customerName, eventDate: eventDate);
+      if (await isInContacts(digits)) {
+        // Edit flow: keep the app-created contact's name/date in sync.
+        if (updateExisting) await updateContactName(name: name, phone: digits);
+        return true;
+      }
       return saveContact(name: name, phone: digits);
     } catch (e) {
       Log.w('WhatsAppContacts: saveCustomerIfNeeded failed', data: {'error': e.toString()});

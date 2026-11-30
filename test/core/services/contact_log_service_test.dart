@@ -31,4 +31,45 @@ void main() {
       expect(again.containsKey('firstContactAt'), isFalse);
     });
   });
+
+  group('ContactLogService.statusPromotionFields', () {
+    test('WhatsApp on a New enquiry moves it to In Talks', () {
+      final fields = ContactLogService.statusPromotionFields(
+        const {'statusValue': 'new'},
+        type: ContactType.whatsapp,
+        uid: 'u1',
+      );
+      expect(fields['statusValue'], 'in_talks');
+      expect(fields['statusUpdatedBy'], 'u1');
+      expect(fields.containsKey('inTalksAt'), isTrue);
+    });
+
+    test('keeps an existing inTalksAt', () {
+      final fields = ContactLogService.statusPromotionFields(
+        {'statusValue': 'new', 'inTalksAt': DateTime(2026)},
+        type: ContactType.whatsapp,
+        uid: 'u1',
+      );
+      expect(fields.containsKey('inTalksAt'), isFalse);
+    });
+
+    test('no change for calls or other statuses', () {
+      expect(
+        ContactLogService.statusPromotionFields(
+          const {'statusValue': 'new'},
+          type: ContactType.call,
+          uid: 'u1',
+        ),
+        isEmpty,
+      );
+      expect(
+        ContactLogService.statusPromotionFields(
+          const {'statusValue': 'approved'},
+          type: ContactType.whatsapp,
+          uid: 'u1',
+        ),
+        isEmpty,
+      );
+    });
+  });
 }

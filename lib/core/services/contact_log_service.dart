@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../constants/firestore_schema.dart';
+import '../constants/status_vocabulary.dart';
 import '../logging/logger.dart';
 import 'firestore_service.dart';
 
@@ -73,7 +74,17 @@ class ContactLogService {
         final data = snap.data() ?? const <String, dynamic>{};
         final contactRef = enquiryRef.collection('contacts').doc();
         tx.set(contactRef, {'type': type.value, 'at': FieldValue.serverTimestamp(), 'by': uid});
-        tx.update(enquiryRef, contactUpdateFields(data, type: type));
+        final promote = statusPromotionFields(data, type: type, uid: uid);
+        tx.update(enquiryRef, {...contactUpdateFields(data, type: type), ...promote});
+        if (promote.isNotEmpty) {
+          tx.set(enquiryRef.collection('history').doc(), {
+            'field_changed': 'statusValue',
+            'old_value': EnquiryStatus.newEnquiry.value,
+            'new_value': EnquiryStatus.inTalks.value,
+            'user_id': uid,
+            'timestamp': FieldValue.serverTimestamp(),
+          });
+        }
       });
       return true;
     } catch (e, st) {
@@ -109,6 +120,28 @@ class ContactLogService {
       Log.e('ContactLogService: failed to read latest contact', error: e, stackTrace: st);
       return null;
     }
+  }
+
+  /// A WhatsApp opened on a **New** enquiry means the customer has been contacted:
+  /// move it to In Talks (stamps `inTalksAt` the first time). Empty for anything else.
+  static Map<String, Object> statusPromotionFields(
+    Map<String, dynamic> enquiryData, {
+    required ContactType? type,
+    required String uid,
+  }) {
+    if (type != ContactType.whatsapp) return const {};
+    final status = EnquiryStatus.fromValue(enquiryData['statusValue'] as String?);
+    if (status != EnquiryStatus.newEnquiry) return const {};
+    return {
+      'statusValue': EnquiryStatus.inTalks.value,
+      'statusLabel': EnquiryStatus.inTalks.label,
+      'statusUpdatedAt': FieldValue.serverTimestamp(),
+      'statusUpdatedBy': uid,
+      if (enquiryData['inTalksAt'] == null) 'inTalksAt': FieldValue.serverTimestamp(),
+      'eventStatus': FieldValue.delete(),
+      'status': FieldValue.delete(),
+      'status_slug': FieldValue.delete(),
+    };
   }
 
   /// Fields to write on the enquiry for one new contact.

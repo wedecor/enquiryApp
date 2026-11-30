@@ -61,6 +61,15 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(saveContact(name, phone))
                     }
+                    "updateContactName" -> {
+                        val name = call.argument<String>("name") ?: ""
+                        val phone = call.argument<String>("phone")
+                        if (phone.isNullOrBlank() || name.isBlank() || !hasContactsPermission()) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        result.success(updateContactName(name, phone))
+                    }
                     "openChat" -> {
                         val phone = call.argument<String>("phone")
                         val text = call.argument<String>("text") ?: ""
@@ -270,6 +279,80 @@ class MainActivity : FlutterActivity() {
         }
         Log.w(TAG, "saveContact: wrote but PhoneLookup still misses digits len=${digits.length}")
         return false
+    }
+
+    private fun lookupContactIds(query: String): List<Long> {
+        return try {
+            val uri = Uri.withAppendedPath(
+                ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
+                Uri.encode(query),
+            )
+            val out = ArrayList<Long>()
+            contentResolver.query(
+                uri,
+                arrayOf(ContactsContract.PhoneLookup._ID),
+                null,
+                null,
+                null,
+            )?.use { c -> while (c.moveToNext()) out.add(c.getLong(0)) }
+            out
+        } catch (e: Exception) {
+            Log.w(TAG, "lookupContactIds failed", e)
+            emptyList()
+        }
+    }
+
+    /**
+     * Renames contacts for [phone] that this app created (name contains
+     * "We Decor"). Contacts the user saved by hand are never touched.
+     * Returns true if a We Decor contact now carries [name].
+     */
+    private fun updateContactName(name: String, phone: String): Boolean {
+        val digits = repairWhatsAppDigits(phone)
+        if (digits.length !in 11..15) return false
+        val display = name.trim()
+        if (display.isEmpty()) return false
+        val contactIds = LinkedHashSet<Long>()
+        contactIds.addAll(lookupContactIds("+$digits"))
+        contactIds.addAll(lookupContactIds(digits.takeLast(10)))
+        var ok = false
+        for (cid in contactIds) {
+            try {
+                contentResolver.query(
+                    ContactsContract.Data.CONTENT_URI,
+                    arrayOf(
+                        ContactsContract.Data._ID,
+                        ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME,
+                    ),
+                    "${ContactsContract.Data.CONTACT_ID}=? AND ${ContactsContract.Data.MIMETYPE}=?",
+                    arrayOf(cid.toString(), ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE),
+                    null,
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        val dataId = c.getLong(0)
+                        val current = c.getString(1) ?: ""
+                        if (!current.contains("We Decor")) continue
+                        if (current == display) { ok = true; continue }
+                        val ops = arrayListOf(
+                            ContentProviderOperation.newUpdate(ContactsContract.Data.CONTENT_URI)
+                                .withSelection("${ContactsContract.Data._ID}=?", arrayOf(dataId.toString()))
+                                .withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, display)
+                                .withValue(ContactsContract.CommonDataKinds.StructuredName.GIVEN_NAME, display)
+                                .withValue(ContactsContract.CommonDataKinds.StructuredName.FAMILY_NAME, null)
+                                .withValue(ContactsContract.CommonDataKinds.StructuredName.MIDDLE_NAME, null)
+                                .withValue(ContactsContract.CommonDataKinds.StructuredName.PREFIX, null)
+                                .withValue(ContactsContract.CommonDataKinds.StructuredName.SUFFIX, null)
+                                .build(),
+                        )
+                        contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
+                        ok = true
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "updateContactName failed", e)
+            }
+        }
+        return ok
     }
 
     private fun insertContact(display: String, digits: String, account: ContactAccount): Boolean {
