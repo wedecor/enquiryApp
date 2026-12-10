@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/theme/app_theme.dart';
 import '../../../../../core/theme/tokens.dart';
-import '../../../../../ui/primitives/primitives.dart';
 import '../../../../../ui/components/monogram_avatar.dart';
+import '../../../../../ui/primitives/primitives.dart';
 import '../../domain/user_model.dart' as domain;
 
 /// Floating glass member row: monogram avatar, name/email, role pill and

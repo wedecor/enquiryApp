@@ -16,6 +16,7 @@ import '../../../../services/dropdown_lookup.dart';
 import '../../../../shared/models/user_model.dart';
 import '../../../../shared/widgets/confirmation_dialog.dart';
 import '../../../../ui/primitives/primitives.dart';
+import '../../../settings/providers/settings_providers.dart';
 import '../../data/customer_lookup_service.dart';
 import '../../data/enquiry_financials_provider.dart';
 import '../../data/enquiry_merge_service.dart';
@@ -23,7 +24,6 @@ import '../../domain/booking_amounts.dart';
 import '../../domain/enquiry_location.dart';
 import '../../domain/enquiry_prefill.dart';
 import '../../domain/event_functions.dart';
-import '../../../settings/providers/settings_providers.dart';
 import '../widgets/enquiry_access_denied.dart';
 import '../widgets/enquiry_detail_footer.dart';
 import '../widgets/enquiry_details_body.dart';
@@ -462,8 +462,9 @@ class _EnquiryDetailsScreenState extends ConsumerState<EnquiryDetailsScreen> {
       context: context,
       title: 'Mark as duplicate?',
       message:
-          'This enquiry will be closed as Closed Lost (Duplicate enquiry). Its notes and '
-          'images will be added to ${customerEventSummary(target)}.',
+          'This enquiry will be closed as Closed Lost (Duplicate enquiry). Its notes, images, '
+          'history, quotes and any missing event functions will be added to '
+          '${customerEventSummary(target)}.',
       confirmText: 'Mark duplicate',
       cancelText: 'Cancel',
       isDestructive: true,
@@ -471,14 +472,11 @@ class _EnquiryDetailsScreenState extends ConsumerState<EnquiryDetailsScreen> {
     );
     if (!confirmed || !mounted) return;
 
-    final user = ref.read(currentUserWithFirestoreProvider).valueOrNull;
-    if (user == null) return;
-
     setState(() => _isUpdatingStatus = true);
     try {
       await ref
           .read(enquiryMergeServiceProvider)
-          .markAsDuplicate(sourceId: widget.enquiryId, targetId: target.id, userId: user.uid);
+          .markAsDuplicate(sourceId: widget.enquiryId, targetId: target.id);
       ref.invalidate(customerOtherEventsProvider);
       if (!mounted) return;
       messenger.showSnackBar(

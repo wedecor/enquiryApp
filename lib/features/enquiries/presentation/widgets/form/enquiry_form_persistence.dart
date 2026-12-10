@@ -20,8 +20,13 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
   String? _selectedEventType;
   String? _selectedStatus;
   String? _selectedPriority;
-  String? _selectedPaymentStatus;
   String? _selectedAssignedTo;
+
+  /// Set when phone lookup suggests a prior handler (create mode).
+  String? _handledBeforeHint;
+
+  /// Once the admin picks an assignee manually, lookup won't overwrite it.
+  bool _assigneeTouchedByUser = false;
   String _selectedSource = 'instagram'; // default — user changes at creation
   final List<XFile> _selectedImages = [];
   final List<String> _existingImageUrls = []; // URLs from Firestore
@@ -52,6 +57,12 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
   String? _initialAssignedTo;
   List<String> _initialImageUrls = const [];
 
+  /// Snapshot of the editable fields as loaded, and the doc's `updatedAt` then. The
+  /// save writes only fields that differ from this and detects edits made by someone
+  /// else in the meantime (see `enquiryEditDiff` / `enquiryEditConflicts`).
+  EnquiryEditValues? _initialValues;
+  Object? _initialUpdatedAt;
+
   // Customer lookup (create mode): existing customer + open-enquiry duplicate warning.
   Timer? _lookupDebounce;
   String? _whatsappNumber; // from prefill / "Use details"; no form field of its own
@@ -72,7 +83,6 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       // Set default values for dropdowns (create mode only)
       _selectedStatus = 'new';
       _selectedPriority = 'medium';
-      _selectedPaymentStatus = 'pending';
       _applyPrefill(widget.prefill);
       _hydrated = true;
       _phoneController.addListener(_onPhoneChanged);
@@ -128,9 +138,6 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
           final priority = (data['priorityValue'] ?? data['priority']) as String?;
           _selectedPriority = priority;
 
-          final paymentStatus = (data['paymentStatusValue'] ?? data['paymentStatus']) as String?;
-          _selectedPaymentStatus = paymentStatus;
-
           _selectedAssignedTo = data['assignedTo'] as String?;
           _initialAssignedTo = _selectedAssignedTo;
 
@@ -181,6 +188,8 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
             Log.d('EnquiryFormScreen no images field found in document');
           }
           _initialImageUrls = List.unmodifiable(_existingImageUrls);
+          _initialValues = enquiryEditValuesFromData(data);
+          _initialUpdatedAt = data['updatedAt'];
 
           _hydrated = true;
         });
@@ -232,13 +241,23 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     if (phoneDigitCount(text) < CustomerLookupService.minDigits) {
       _lookupDebounce?.cancel();
       _lookupPhone = null;
-      if (_customerLookup != null) setState(() => _customerLookup = null);
+      if (_customerLookup != null || _handledBeforeHint != null) {
+        setState(() {
+          _customerLookup = null;
+          _clearPriorAssigneeSuggestion();
+        });
+      }
       return;
     }
     if (normalized == _lookupPhone) return;
     _lookupDebounce?.cancel();
     // A different number: drop the previous customer's cards straight away.
-    if (_customerLookup != null) setState(() => _customerLookup = null);
+    if (_customerLookup != null || _handledBeforeHint != null) {
+      setState(() {
+        _customerLookup = null;
+        _clearPriorAssigneeSuggestion();
+      });
+    }
     _lookupDebounce = Timer(
       const Duration(milliseconds: 500),
       () => _runCustomerLookup(normalized),
@@ -259,6 +278,39 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     }
     setState(() {
       _customerLookup = (result?.isKnownCustomer ?? false) ? result : null;
+      _applyPriorAssigneeSuggestion(_customerLookup);
+    });
+  }
+
+  void _clearPriorAssigneeSuggestion() {
+    if (_assigneeTouchedByUser) {
+      _handledBeforeHint = null;
+      return;
+    }
+    if (_handledBeforeHint != null) {
+      _selectedAssignedTo = null;
+    }
+    _handledBeforeHint = null;
+  }
+
+  /// Create mode: pre-select the most recent active prior assignee.
+  void _applyPriorAssigneeSuggestion(CustomerLookupResult? lookup) {
+    if (!_isCreateMode || _assigneeTouchedByUser) return;
+    final prior = lookup == null ? null : priorActiveAssigneeEvent(lookup.events);
+    if (prior == null) {
+      _handledBeforeHint = null;
+      return;
+    }
+    _selectedAssignedTo = prior.assignedTo;
+    final name = prior.assignedToName?.trim();
+    _handledBeforeHint = (name != null && name.isNotEmpty) ? name : null;
+  }
+
+  void _onAssignedToChanged(String? value) {
+    setState(() {
+      _assigneeTouchedByUser = true;
+      _selectedAssignedTo = value;
+      _handledBeforeHint = null;
     });
   }
 
@@ -559,8 +611,8 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     Map<String, dynamic> oldData, {
     required String locationText,
     required bool approved,
+    required EnquiryPlace? place,
   }) {
-    final place = _locationPlace;
     if (place == null) {
       final typedArea = approved && !isVagueLocation(locationText) ? locationText.trim() : null;
       final hadPlace = EnquiryPlace.fieldKeys.any(oldData.containsKey);
@@ -671,8 +723,13 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     final priorityValue = _selectedPriority ?? 'medium';
     final priorityLabel = dropdownLookup.labelForPriority(priorityValue);
 
-    final paymentStatusValue = _selectedPaymentStatus ?? 'pending';
-    final paymentStatusLabel = dropdownLookup.labelForPaymentStatus(paymentStatusValue);
+    // Payment status follows the amounts; no total means no payment status.
+    final totalCost = _parseDouble(_totalCostController.text);
+    final advancePaid = _parseDouble(_advancePaidController.text);
+    final paymentStatusValue = derivePaymentStatus(total: totalCost, advance: advancePaid);
+    final paymentStatusLabel = paymentStatusValue == null
+        ? null
+        : dropdownLookup.labelForPaymentStatus(paymentStatusValue);
 
     final sourceValue = _selectedSource;
     final sourceLabel = dropdownLookup.labelForSource(sourceValue);
@@ -695,8 +752,8 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       createdBy: currentUser.uid,
       priority: priorityValue,
       source: sourceValue,
-      totalCost: _parseDouble(_totalCostController.text),
-      advancePaid: _parseDouble(_advancePaidController.text),
+      totalCost: totalCost,
+      advancePaid: advancePaid,
       paymentStatus: paymentStatusValue,
       assignedTo: _selectedAssignedTo,
       statusValue: statusValue,
@@ -776,11 +833,66 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     return EnquiryStatus.canonicalValue(raw) ?? raw ?? 'new';
   }
 
+  /// Current form values as a comparable snapshot (see [enquiryEditValues]).
+  ///
+  /// A multi-function booking derives type / date / location from its functions,
+  /// so those keep their loaded values here and the `functions` field carries the change.
+  EnquiryEditValues _currentEditValues({required List<EventFunction>? functions}) {
+    final initial = _initialValues;
+    final guestText = _guestCountController.text.trim();
+    final values = enquiryEditValues(
+      name: _nameController.text,
+      email: _emailController.text,
+      phone: _phoneController.text,
+      eventType: _selectedEventType,
+      eventDate: _selectedDate,
+      functions: functions,
+      location: _locationController.text,
+      place: _locationPlace,
+      guests: int.tryParse(guestText),
+      budget: _budgetController.text,
+      notes: _notesController.text,
+      source: _selectedSource,
+      priority: _selectedPriority,
+      images: [..._existingImageUrls, for (final x in _selectedImages) 'local:${x.path}'],
+      totalCost: _parseDouble(_totalCostController.text),
+      advancePaid: _parseDouble(_advancePaidController.text),
+      quotedAmount: _parseDouble(_quotedAmountController.text),
+      quotedAt: _quotedAt,
+    );
+    if (initial != null) {
+      // No WhatsApp field in the edit form.
+      values[EnquiryEditField.whatsapp] = initial[EnquiryEditField.whatsapp];
+      if (_functionsMode && functions != null) {
+        for (final key in enquiryEventFieldKeys) {
+          if (key != EnquiryEditField.functions) values[key] = initial[key];
+        }
+      }
+    }
+    return values;
+  }
+
+  /// Asks which version to keep when [fields] changed on the server too. Dismissing
+  /// the dialog keeps theirs. True = overwrite with the user's values.
+  Future<bool> _confirmOverwriteConflicts(List<String> fields) {
+    final labels = enquiryEditFieldLabels(fields).join(', ');
+    return ConfirmationDialog.show(
+      context: context,
+      title: 'Edited by someone else',
+      message:
+          'Someone else updated $labels while you were editing. Keep their version, or '
+          'overwrite it with yours? Your other changes are saved either way.',
+      confirmText: 'Overwrite with mine',
+      cancelText: 'Keep theirs',
+      icon: Icons.sync_problem_outlined,
+    );
+  }
+
   Future<void> _updateEnquiry(UserModel currentUser) async {
     final firestoreService = ref.read(firestoreServiceProvider);
     final dropdownLookup = await ref.read(dropdownLookupProvider.future);
 
-    // Fetch old enquiry data to compare changes
+    // Fetch the current server data: what we compare against and merge into.
     final oldEnquiryData = await firestoreService.getEnquiryWithFinancials(widget.enquiryId!) ?? {};
     if (!mounted) return;
 
@@ -800,12 +912,46 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     // Assignee: same rule as status.
     final previousAssignee = oldEnquiryData['assignedTo'] as String?;
     final userChangedAssignee = _selectedAssignedTo != _initialAssignedTo;
+    final assigneeWrite = userChangedAssignee && _selectedAssignedTo != previousAssignee;
     final assignedTo = userChangedAssignee ? _selectedAssignedTo : previousAssignee;
 
     // Functions: a multi-function booking writes `functions` + synced top-level
     // fields (type = main function, eventDate = last function, location = main's).
     final functions = _functionsToSave(dropdownLookup);
     final multi = _functionsMode && functions != null;
+
+    // What the user changed vs the loaded snapshot, minus what is already on the
+    // server. If someone else changed one of the same fields meanwhile, ask.
+    final server = enquiryEditValuesFromData(oldEnquiryData);
+    final initial = _initialValues ?? server;
+    final current = _currentEditValues(functions: functions);
+    final serverMoved = enquiryServerMovedSince(_initialUpdatedAt, oldEnquiryData['updatedAt']);
+    final conflicts = enquiryEditConflicts(
+      initial: initial,
+      current: current,
+      server: server,
+      serverMoved: serverMoved,
+    );
+    var keepTheirs = true;
+    if (conflicts.isNotEmpty) {
+      final overwrite = await _confirmOverwriteConflicts(conflicts);
+      if (!mounted) return;
+      keepTheirs = !overwrite;
+    }
+    final write = enquiryEditWriteFields(
+      initial: initial,
+      current: current,
+      server: server,
+      serverMoved: serverMoved,
+      keepTheirs: keepTheirs,
+    );
+    bool w(String field) => write.contains(field);
+
+    if (write.isEmpty && !statusDidChange && !assigneeWrite) {
+      _closeWithoutChanges();
+      return;
+    }
+
     final syncFields = functions == null
         ? null
         : functionSyncFields(functions, existing: oldEnquiryData);
@@ -822,11 +968,6 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
         ? dropdownLookup.labelForPriority(priorityValue)
         : null;
 
-    final paymentStatusValue = _selectedPaymentStatus;
-    final paymentStatusLabel = paymentStatusValue != null
-        ? dropdownLookup.labelForPaymentStatus(paymentStatusValue)
-        : null;
-
     final sourceValue = _selectedSource;
     final sourceLabel = dropdownLookup.labelForSource(sourceValue);
 
@@ -836,23 +977,60 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     final newGuestCount = int.tryParse(guestCountText);
     final newBudgetRange = _budgetController.text.trim();
     final newCustomerPhone = _phoneController.text.trim();
+    final newDescription = _notesController.text.trim();
+    final serverLocation = ((oldEnquiryData['eventLocation'] as String?) ?? '').trim();
     final newEventLocation = multi
-        ? ((syncFields!['eventLocation'] as String?) ??
-              ((oldEnquiryData['eventLocation'] as String?) ?? '').trim())
+        ? ((syncFields!['eventLocation'] as String?) ?? serverLocation)
         : _locationController.text.trim();
     final newLocationArea = multi && syncFields!.containsKey(EnquiryPlace.areaField)
         ? syncFields[EnquiryPlace.areaField] as String?
         : (multi ? oldEnquiryData[EnquiryPlace.areaField] as String? : _locationPlace?.area);
-    final newDescription = _notesController.text.trim();
-    final newTotalCost = _parseDouble(_totalCostController.text);
-    final newAdvancePaid = _parseDouble(_advancePaidController.text);
 
-    // Check if financial fields are being changed (admin only)
+    // Event fields as they will be after this save (server values for what isn't written).
+    final functionsWritten = multi && w(EnquiryEditField.functions);
+    final locationWritten = w(EnquiryEditField.location) || functionsWritten;
+    final placeWritten = w(EnquiryEditField.place);
+    final dateWritten = w(EnquiryEditField.eventDate) || functionsWritten;
+    final effectiveLocation = locationWritten ? newEventLocation : serverLocation;
+    final effectiveArea = functionsWritten
+        ? newLocationArea
+        : (locationWritten || placeWritten)
+        ? _locationPlace?.area
+        : oldEnquiryData[EnquiryPlace.areaField] as String?;
+    final effectiveEventDate = dateWritten
+        ? newEventDate
+        : (parseEnquiryDateTime(oldEnquiryData['eventDate']) ?? newEventDate);
+
+    // Money (admin only): derived payment status travels with the amounts.
     final oldTotalCost = oldEnquiryData['totalCost'] as num?;
     final oldAdvancePaid = oldEnquiryData['advancePaid'] as num?;
-    final isFinancialChange = (oldTotalCost != newTotalCost) || (oldAdvancePaid != newAdvancePaid);
+    final totalWritten = w(EnquiryEditField.totalCost);
+    final advanceWritten = w(EnquiryEditField.advancePaid);
+    final amountFields = (totalWritten || advanceWritten)
+        ? bookingAmountFields(
+            oldData: oldEnquiryData,
+            totalText: totalWritten
+                ? _totalCostController.text
+                : amountText(oldEnquiryData['totalCost']),
+            advanceText: advanceWritten
+                ? _advancePaidController.text
+                : amountText(oldEnquiryData['advancePaid']),
+            paymentStatusLabel: dropdownLookup.labelForPaymentStatus,
+          )
+        : const <String, Object?>{};
+    final newTotalCost = amountFields.containsKey('totalCost')
+        ? amountFields['totalCost'] as double?
+        : oldTotalCost?.toDouble();
+    final newAdvancePaid = amountFields.containsKey('advancePaid')
+        ? amountFields['advancePaid'] as double?
+        : oldAdvancePaid?.toDouble();
+    final paymentStatusValue = amountFields.containsKey('paymentStatusValue')
+        ? amountFields['paymentStatusValue'] as String?
+        : (oldEnquiryData['paymentStatusValue'] ?? oldEnquiryData['paymentStatus']) as String?;
 
     // Show confirmation for financial changes (admin only)
+    final isFinancialChange =
+        amountFields.containsKey('totalCost') || amountFields.containsKey('advancePaid');
     if (isFinancialChange) {
       final roleAsync = ref.read(roleProvider);
       final isAdmin = roleAsync.valueOrNull == UserRole.admin;
@@ -885,7 +1063,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     // only check the move into Approved. Checked before the date-clash warning.
     if (statusDidChange &&
         EnquiryStatus.isApproved(statusValue) &&
-        !isLocationKnown(area: newLocationArea, eventLocation: newEventLocation)) {
+        !isLocationKnown(area: effectiveArea, eventLocation: effectiveLocation)) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -903,10 +1081,10 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     // days (only function days that weren't there before).
     if (EnquiryStatus.isApproved(statusValue)) {
       final approving = statusDidChange;
-      final newDays = distinctBookingDays(
-        multi ? [for (final f in functions) f.day] : [newEventDate],
-      );
       final oldDays = functionDaysOf(oldEnquiryData).toSet();
+      final newDays = (dateWritten || w(EnquiryEditField.functions))
+          ? distinctBookingDays(multi ? [for (final f in functions) f.day] : [newEventDate])
+          : oldDays.toList();
       final daysToCheck = approving ? newDays : newDays.where((d) => !oldDays.contains(d)).toList();
       if (daysToCheck.isNotEmpty) {
         final proceed = await confirmApprovedDateClash(
@@ -929,12 +1107,20 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       lostChoice = prompt.choice;
     }
 
-    // Did the user remove images in this form (vs what was loaded / last persisted)?
-    final imagesEditedLocally = !listEquals(_existingImageUrls, _initialImageUrls);
-
-    // Upload reference images if any and get URLs
+    // Images: upload only when the user changed them. Removals are applied to the
+    // server's current list, so images someone else added meanwhile are kept.
+    final imagesWritten = w(EnquiryEditField.images);
+    final rawServerImages = oldEnquiryData['images'];
+    final serverImages = <String>[
+      if (rawServerImages is List)
+        for (final e in rawServerImages)
+          if (e.toString().isNotEmpty) e.toString(),
+    ];
+    final removedImageUrls = _initialImageUrls
+        .where((u) => !_existingImageUrls.contains(u))
+        .toSet();
     List<String> newImageUrls = [];
-    if (_selectedImages.isNotEmpty) {
+    if (imagesWritten && _selectedImages.isNotEmpty) {
       try {
         final urls = await _uploadImages(widget.enquiryId!);
         if (urls.isNotEmpty) {
@@ -960,10 +1146,11 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
         // Continue with update even if image upload fails
       }
     }
-
-    // Combine existing images (which may have been modified/removed) with newly uploaded ones
-    // _existingImageUrls contains the current state (may have removed some)
-    final allImageUrls = <String>[..._existingImageUrls, ...newImageUrls];
+    final imagesEditedLocally = imagesWritten && removedImageUrls.isNotEmpty;
+    final finalImageUrls = <String>[
+      ...serverImages.where((u) => !removedImageUrls.contains(u)),
+      ...newImageUrls.where((u) => !serverImages.contains(u)),
+    ];
 
     // Update UI state to include new images for immediate display
     if (newImageUrls.isNotEmpty && mounted) {
@@ -976,68 +1163,93 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       'EnquiryFormScreen updating images field',
       data: {
         'enquiryId': widget.enquiryId,
+        'written': imagesWritten,
         'editedLocally': imagesEditedLocally,
         'newCount': newImageUrls.length,
-        'totalCount': allImageUrls.length,
+        'totalCount': finalImageUrls.length,
       },
     );
 
-    final quoteFields = _quoteFields(oldEnquiryData);
+    final quoteFields = w(EnquiryEditField.quote)
+        ? _quoteFields(oldEnquiryData)
+        : const <String, Object?>{};
+
     final Map<String, Object?> eventFields;
     if (multi) {
-      eventFields = {for (final e in syncFields!.entries) e.key: e.value ?? FieldValue.delete()};
+      eventFields = functionsWritten
+          ? {for (final e in syncFields!.entries) e.key: e.value ?? FieldValue.delete()}
+          : const {};
     } else {
+      final anyEventWritten = write.any(enquiryEventFieldKeys.contains);
+      final approvedNow = EnquiryStatus.isApproved(statusValue);
+      final placeTouched =
+          w(EnquiryEditField.location) || placeWritten || (statusDidChange && approvedNow);
       eventFields = {
-        'eventLocation': newEventLocation,
-        ..._locationPlaceFields(
-          oldEnquiryData,
-          locationText: newEventLocation,
-          approved: EnquiryStatus.isApproved(statusValue),
-        ),
-        'eventType': eventTypeValue,
-        'eventTypeValue': eventTypeValue,
-        'eventTypeLabel': eventTypeLabel,
-        'eventDate': Timestamp.fromDate(newEventDate),
+        if (w(EnquiryEditField.location)) 'eventLocation': newEventLocation,
+        if (placeTouched)
+          ..._locationPlaceFields(
+            oldEnquiryData,
+            locationText: effectiveLocation,
+            approved: approvedNow,
+            place: (w(EnquiryEditField.location) || placeWritten)
+                ? _locationPlace
+                : EnquiryPlace.fromData(oldEnquiryData),
+          ),
+        if (w(EnquiryEditField.eventType)) ...{
+          'eventType': eventTypeValue,
+          'eventTypeValue': eventTypeValue,
+          'eventTypeLabel': eventTypeLabel,
+        },
+        if (w(EnquiryEditField.eventDate)) 'eventDate': Timestamp.fromDate(newEventDate),
         // One function with a time / notes keeps its array; otherwise a former
         // multi-function booking goes back to the single-event shape.
-        if (syncFields != null)
-          for (final key in clearFunctionFields.keys) key: syncFields[key]
-        else if (_hadFunctionArray)
-          for (final key in clearFunctionFields.keys) key: FieldValue.delete(),
+        if (anyEventWritten)
+          if (syncFields != null)
+            for (final key in clearFunctionFields.keys) key: syncFields[key]
+          else if (_hadFunctionArray)
+            for (final key in clearFunctionFields.keys) key: FieldValue.delete(),
       };
     }
 
-    // Update the enquiry document. Status / assignee / images are written only when the
-    // user changed them; cleared optional fields are deleted rather than left stale.
+    // Fields to write: only what the user changed (status / assignee / images only when
+    // they changed them); cleared optional fields are deleted rather than left stale.
     // Money fields go to the admin-only financial summary, never the parent.
-    await firestoreService.updateEnquiryWithFinancials(widget.enquiryId!, {
-      'customerName': newCustomerName,
-      'customerPhone': newCustomerPhone,
-      if (newCustomerEmail.isNotEmpty)
-        'customerEmail': newCustomerEmail.toLowerCase()
-      else
-        'customerEmail': FieldValue.delete(),
+    final updates = <String, Object?>{
+      if (w(EnquiryEditField.name)) 'customerName': newCustomerName,
+      if (w(EnquiryEditField.phone)) 'customerPhone': newCustomerPhone,
+      if (w(EnquiryEditField.email))
+        if (newCustomerEmail.isNotEmpty)
+          'customerEmail': newCustomerEmail.toLowerCase()
+        else
+          'customerEmail': FieldValue.delete(),
       ...eventFields,
-      if (newDescription.isNotEmpty)
-        ...enquiryNotesFields(newDescription)
-      else ...{
-        'notes': FieldValue.delete(),
-        'description': FieldValue.delete(),
+      if (w(EnquiryEditField.notes))
+        if (newDescription.isNotEmpty)
+          ...enquiryNotesFields(newDescription)
+        else ...{
+          'notes': FieldValue.delete(),
+          'description': FieldValue.delete(),
+        },
+      if (w(EnquiryEditField.guests))
+        if (guestCountText.isEmpty)
+          'guestCount': FieldValue.delete()
+        else if (newGuestCount != null && newGuestCount >= 0)
+          'guestCount': newGuestCount,
+      if (w(EnquiryEditField.budget))
+        if (newBudgetRange.isNotEmpty)
+          'budgetRange': newBudgetRange
+        else
+          'budgetRange': FieldValue.delete(),
+      if (w(EnquiryEditField.source)) ...{
+        'source': sourceValue,
+        'sourceValue': sourceValue,
+        'sourceLabel': sourceLabel,
       },
-      if (guestCountText.isEmpty)
-        'guestCount': FieldValue.delete()
-      else if (newGuestCount != null && newGuestCount >= 0)
-        'guestCount': newGuestCount,
-      if (newBudgetRange.isNotEmpty)
-        'budgetRange': newBudgetRange
-      else
-        'budgetRange': FieldValue.delete(),
-      'source': sourceValue,
-      'sourceValue': sourceValue,
-      'sourceLabel': sourceLabel,
-      'priority': priorityValue,
-      'priorityValue': priorityValue,
-      'priorityLabel': priorityLabel,
+      if (w(EnquiryEditField.priority)) ...{
+        'priority': priorityValue,
+        'priorityValue': priorityValue,
+        'priorityLabel': priorityLabel,
+      },
       // Keep statusUpdatedAt / statusUpdatedBy in sync when status changes via form
       if (statusDidChange) ...{
         'statusValue': statusValue,
@@ -1051,84 +1263,129 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
         for (final field in EnquiryStageFields.lostOnlyFields) field: FieldValue.delete(),
       if (lostChoice != null) ...lostChoice.toFields(),
       ...quoteFields,
-      // Financial fields are admin-only in the rules: write them only when they
+      // Financial fields are admin-only in the rules: written only when the amounts
       // actually change, so a staff save that leaves them untouched isn't denied.
-      if ((oldEnquiryData['paymentStatusValue'] ?? oldEnquiryData['paymentStatus'] ?? 'pending') !=
-          paymentStatusValue) ...{
-        'paymentStatus': paymentStatusValue,
-        'paymentStatusValue': paymentStatusValue,
-        'paymentStatusLabel': paymentStatusLabel,
-      },
-      if (userChangedAssignee) 'assignedTo': _selectedAssignedTo,
-      if (oldTotalCost != newTotalCost) 'totalCost': newTotalCost,
-      if (oldAdvancePaid != newAdvancePaid) 'advancePaid': newAdvancePaid,
-      if (imagesEditedLocally)
-        'images': allImageUrls
-      else if (newImageUrls.isNotEmpty)
-        'images': FieldValue.arrayUnion(newImageUrls),
-      'updatedBy': currentUser.uid,
-      ...FirestoreService.searchIndexFieldsFor(
-        customerName: newCustomerName,
-        customerPhone: newCustomerPhone,
-        customerEmail: newCustomerEmail.isNotEmpty ? newCustomerEmail : null,
-        description: newDescription,
-        notes: newDescription,
-        eventTypes: functions != null ? functionTypeLabels(functions) : [eventTypeLabel],
-      ),
-    });
+      // A null payment status (no total) clears paymentStatus*.
+      ...amountFields,
+      if (assigneeWrite) 'assignedTo': _selectedAssignedTo,
+      if (imagesWritten)
+        if (imagesEditedLocally)
+          'images': finalImageUrls
+        else if (newImageUrls.isNotEmpty)
+          'images': FieldValue.arrayUnion(newImageUrls),
+    };
 
-    Log.d('EnquiryFormScreen enquiry updated successfully with images');
+    if (updates.isEmpty) {
+      // e.g. the only change was images and the upload failed.
+      _closeWithoutChanges();
+      return;
+    }
 
-    // Record audit trail for individual field changes
+    updates['updatedBy'] = currentUser.uid;
+    final searchChanged =
+        w(EnquiryEditField.name) ||
+        w(EnquiryEditField.phone) ||
+        w(EnquiryEditField.email) ||
+        w(EnquiryEditField.notes) ||
+        w(EnquiryEditField.eventType) ||
+        w(EnquiryEditField.functions);
+    if (searchChanged) {
+      final effectiveName = w(EnquiryEditField.name)
+          ? newCustomerName
+          : (oldEnquiryData['customerName'] as String? ?? '');
+      final effectiveEmail = w(EnquiryEditField.email)
+          ? newCustomerEmail
+          : (oldEnquiryData['customerEmail'] as String? ?? '');
+      final effectiveNotes = w(EnquiryEditField.notes)
+          ? newDescription
+          : (enquiryNotesFrom(oldEnquiryData) ?? '');
+      final eventTypesChanged = w(EnquiryEditField.eventType) || w(EnquiryEditField.functions);
+      updates.addAll(
+        FirestoreService.searchIndexFieldsFor(
+          customerName: effectiveName,
+          customerPhone: w(EnquiryEditField.phone)
+              ? newCustomerPhone
+              : oldEnquiryData['customerPhone'] as String?,
+          customerEmail: effectiveEmail.isNotEmpty ? effectiveEmail : null,
+          description: effectiveNotes,
+          notes: effectiveNotes,
+          eventTypes: !eventTypesChanged
+              ? functionTypeLabels(functionsOf(oldEnquiryData))
+              : functions != null
+              ? functionTypeLabels(functions)
+              : [eventTypeLabel],
+        ),
+      );
+    }
+
+    await firestoreService.updateEnquiryWithFinancials(widget.enquiryId!, updates);
+
+    Log.d('EnquiryFormScreen enquiry updated successfully (${write.length} fields)');
+
+    // Record audit trail for the fields that were written
     final auditService = ref.read(auditServiceProvider);
-    final oldImages = oldEnquiryData['images'];
-    final changes = buildEnquiryAuditChanges(
-      oldEnquiryData: oldEnquiryData,
-      statusValue: statusValue,
-      assignedTo: assignedTo,
-      priorityValue: priorityValue,
-      paymentStatusValue: paymentStatusValue,
-      newCustomerName: newCustomerName,
-      newCustomerPhone: newCustomerPhone,
-      newEventLocation: newEventLocation,
-      oldTotalCost: oldTotalCost,
-      newTotalCost: newTotalCost,
-      oldAdvancePaid: oldAdvancePaid,
-      newAdvancePaid: newAdvancePaid,
-      newEventDate: newEventDate,
-      eventTypeValue: eventTypeValue,
-      newGuestCount: guestCountText.isEmpty ? null : newGuestCount,
-      newBudgetRange: newBudgetRange,
-      newCustomerEmail: newCustomerEmail.toLowerCase(),
-      newNotes: newDescription,
-      sourceValue: sourceValue,
-      quoteFields: quoteFields,
-      oldImageCount: oldImages is List ? oldImages.length : _initialImageUrls.length,
-      newImageCount: imagesEditedLocally
-          ? allImageUrls.length
-          : (oldImages is List ? oldImages.length : 0) + newImageUrls.length,
+    final changes = filterEnquiryAuditChanges(
+      buildEnquiryAuditChanges(
+        oldEnquiryData: oldEnquiryData,
+        statusValue: statusValue,
+        assignedTo: assignedTo,
+        priorityValue: priorityValue,
+        paymentStatusValue: paymentStatusValue,
+        newCustomerName: newCustomerName,
+        newCustomerPhone: newCustomerPhone,
+        newEventLocation: newEventLocation,
+        oldTotalCost: oldTotalCost,
+        newTotalCost: newTotalCost,
+        oldAdvancePaid: oldAdvancePaid,
+        newAdvancePaid: newAdvancePaid,
+        newEventDate: newEventDate,
+        eventTypeValue: eventTypeValue,
+        newGuestCount: guestCountText.isEmpty ? null : newGuestCount,
+        newBudgetRange: newBudgetRange,
+        newCustomerEmail: newCustomerEmail.toLowerCase(),
+        newNotes: newDescription,
+        sourceValue: sourceValue,
+        quoteFields: quoteFields,
+        oldImageCount: serverImages.length,
+        newImageCount: !imagesWritten
+            ? serverImages.length
+            : imagesEditedLocally
+            ? finalImageUrls.length
+            : serverImages.length + newImageUrls.length,
+      ),
+      {
+        ...write,
+        // A multi-function save moves the derived top-level event fields.
+        if (functionsWritten) ...[
+          EnquiryEditField.eventType,
+          EnquiryEditField.eventDate,
+          EnquiryEditField.location,
+        ],
+      },
     );
 
     // Functions added / changed / removed: one readable "Functions" entry.
-    final oldFunctions = functionsOf(oldEnquiryData);
-    final newFunctions =
-        functions ??
-        [
-          EventFunction(
-            id: EventFunction.legacyId,
-            eventType: eventTypeValue,
-            eventTypeLabel: eventTypeLabel,
-            date: newEventDate,
-          ),
-        ];
-    if (oldFunctions.length > 1 || newFunctions.length > 1) {
-      final oldSummary = functionsSummary(oldFunctions);
-      final newSummary = functionsSummary(newFunctions);
-      if (oldSummary != newSummary) {
-        changes['functions'] = {
-          'old_value': oldSummary.isEmpty ? 'Not Set' : oldSummary,
-          'new_value': newSummary,
-        };
+    if (w(EnquiryEditField.functions)) {
+      final oldFunctions = functionsOf(oldEnquiryData);
+      final newFunctions =
+          functions ??
+          [
+            EventFunction(
+              id: EventFunction.legacyId,
+              eventType: eventTypeValue,
+              eventTypeLabel: eventTypeLabel,
+              date: newEventDate,
+            ),
+          ];
+      if (oldFunctions.length > 1 || newFunctions.length > 1) {
+        final oldSummary = functionsSummary(oldFunctions);
+        final newSummary = functionsSummary(newFunctions);
+        if (oldSummary != newSummary) {
+          changes['functions'] = {
+            'old_value': oldSummary.isEmpty ? 'Not Set' : oldSummary,
+            'new_value': newSummary,
+          };
+        }
       }
     }
 
@@ -1149,7 +1406,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     // Delete removed images from Storage only after the enquiry save succeeds,
     // and only for admins (staff do not have Storage delete permissions).
     if (_pendingRemovedImageUrls.isNotEmpty) {
-      if (ref.read(isAdminProvider)) {
+      if (imagesWritten && ref.read(isAdminProvider)) {
         for (final url in List<String>.of(_pendingRemovedImageUrls)) {
           try {
             await FirebaseStorage.instance.refFromURL(url).delete();
@@ -1161,14 +1418,35 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       _pendingRemovedImageUrls.clear();
     }
 
-    // Best-effort: save customer to this phone's contacts (does not block save).
-    if (mounted) {
+    // Best-effort device-contact rename, only when name / phone / event date changed.
+    final contactChanged =
+        w(EnquiryEditField.name) ||
+        w(EnquiryEditField.phone) ||
+        w(EnquiryEditField.eventDate) ||
+        functionsWritten;
+    if (mounted && contactChanged) {
+      final contactPhone = w(EnquiryEditField.phone)
+          ? newCustomerPhone
+          : ((oldEnquiryData['customerPhone'] as String?) ?? '');
+      final lookupService = ref.read(customerLookupServiceProvider);
       await WhatsAppContacts.saveCustomerIfNeeded(
         context: context,
-        customerName: newCustomerName,
-        customerPhone: newCustomerPhone,
+        customerName: w(EnquiryEditField.name)
+            ? newCustomerName
+            : tidyPersonName((oldEnquiryData['customerName'] as String?) ?? ''),
+        customerPhone: contactPhone,
         whatsappPhone: _currentWhatsapp,
-        eventDate: newEventDate,
+        resolveEventDate: () async {
+          final others = await lookupService.lookupOrNull(
+            contactPhone,
+            excludeEnquiryId: widget.enquiryId,
+          );
+          return nextUpcomingContactDate(
+            thisEnquiryDate: effectiveEventDate,
+            otherEvents: others?.events ?? const [],
+            now: DateTime.now(),
+          );
+        },
         updateExisting: true,
       );
     }
@@ -1179,6 +1457,12 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       ).showSnackBar(const SnackBar(content: Text('Enquiry updated successfully!')));
       Navigator.of(context).pop();
     }
+  }
+
+  /// Nothing to write: close the form without touching the document.
+  void _closeWithoutChanges() {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No changes to save')));
+    Navigator.of(context).pop();
   }
 
   Future<List<String>> _uploadImages(String enquiryId) {

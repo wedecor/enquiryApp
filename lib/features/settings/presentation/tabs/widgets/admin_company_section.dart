@@ -5,10 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../../core/logging/safe_log.dart';
 import '../../../../../core/theme/app_theme.dart';
 import '../../../../../core/theme/tokens.dart';
+import '../../../../../ui/components/glass_state_message.dart';
 import '../../../../../ui/primitives/primitives.dart';
 import '../../../domain/app_config.dart';
 import '../../../providers/settings_providers.dart';
-import '../../../../../ui/components/glass_state_message.dart';
 import '../../widgets/settings_layout.dart';
 
 class CompanyConfigTab extends ConsumerStatefulWidget {

@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/constants/firestore_schema.dart';
+import '../../../core/constants/status_vocabulary.dart';
 import '../../../core/providers/audit_provider.dart';
 import '../../../core/services/audit_service.dart';
+import '../../../core/services/contact_log_service.dart';
 import '../../../core/services/enquiry_financials.dart';
 import '../../../core/services/firestore_service.dart';
 import '../domain/quotation.dart';
@@ -111,18 +113,62 @@ class QuotationsRepository {
   }
 
   /// Marks the quote sent and writes `quotedAmount` / `quotedAt` on the financial summary.
+  /// New enquiries are promoted to In Talks; unassigned open enquiries are claimed.
   Future<void> markSent({
     required String enquiryId,
     required String quoteId,
     required String actorUid,
   }) async {
     final quoteRef = _quotes(enquiryId).doc(quoteId);
+    final enquiryRef = _db.collection(FirestoreCollections.enquiries).doc(enquiryId);
+    final userRef = _db.collection('users').doc(actorUid);
     final snap = await quoteRef.get();
     if (!snap.exists || snap.data() == null) {
       throw StateError('Quotation not found');
     }
     final quote = Quotation.fromMap(snap.id, snap.data()!);
     final totals = QuotationTotals.of(quote.items);
+
+    // Enquiry claim/promote re-reads in a transaction so concurrent markSent /
+    // contact logs cannot double-assign.
+    await _db.runTransaction<void>((tx) async {
+      final enquirySnap = await tx.get(enquiryRef);
+      final enquiryData = enquirySnap.data() ?? const <String, dynamic>{};
+      final rawStatus = enquiryData['statusValue'] as String?;
+      final promote = EnquiryStatus.fromValue(rawStatus) == EnquiryStatus.newEnquiry
+          ? ContactLogService.newToInTalksFields(enquiryData, actorUid)
+          : const <String, Object>{};
+      // Quote send counts as first contact for auto-assign (same as call/WhatsApp).
+      final shouldAssign = ContactLogService.shouldAutoAssign(
+        enquiryData,
+        type: ContactType.whatsapp,
+      );
+      final userSnap = shouldAssign ? await tx.get(userRef) : null;
+      final assign = shouldAssign
+          ? ContactLogService.autoAssignFields(
+              uid: actorUid,
+              assigneeName: _assigneeNameFromUser(userSnap?.data()),
+            )
+          : const <String, Object>{};
+      if (promote.isEmpty && assign.isEmpty) return;
+      tx.update(enquiryRef, {...promote, ...assign});
+      if (promote.isNotEmpty) {
+        tx.set(
+          _audit.newHistoryRef(enquiryId),
+          _audit.buildHistoryEntry(
+            fieldChanged: 'statusValue',
+            oldValue: ContactLogService.promotionOldStatus(enquiryData),
+            newValue: EnquiryStatus.inTalks.value,
+          ),
+        );
+      }
+      if (assign.isNotEmpty) {
+        tx.set(
+          _audit.newHistoryRef(enquiryId),
+          _audit.buildHistoryEntry(fieldChanged: 'assignedTo', oldValue: null, newValue: actorUid),
+        );
+      }
+    });
 
     final batch = _db.batch()
       ..update(quoteRef, {
@@ -153,6 +199,14 @@ class QuotationsRepository {
         ),
       );
     await batch.commit();
+  }
+
+  static String _assigneeNameFromUser(Map<String, dynamic>? data) {
+    final name = (data?['name'] as String?)?.trim();
+    if (name != null && name.isNotEmpty) return name;
+    final email = (data?['email'] as String?)?.trim();
+    if (email != null && email.isNotEmpty) return email;
+    return 'User';
   }
 
   Future<void> deleteDraft({required String enquiryId, required String quoteId}) async {

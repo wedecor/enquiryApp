@@ -4,11 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/logging/safe_log.dart';
 import '../../../../../core/services/firestore_service.dart';
+import '../../../../../ui/components/glass_dialog.dart';
+import '../../../../../ui/components/glass_state_message.dart';
 import '../../../../../ui/primitives/primitives.dart';
 import '../../../domain/app_config.dart';
 import '../../../providers/settings_providers.dart';
-import '../../../../../ui/components/glass_dialog.dart';
-import '../../../../../ui/components/glass_state_message.dart';
 import '../../widgets/settings_layout.dart';
 import '../../widgets/settings_tiles.dart';
 
@@ -86,8 +86,8 @@ class NotificationConfigTab extends ConsumerWidget {
               icon: Icons.event_repeat_rounded,
               title: 'Automatic follow-ups',
               subtitle: followUpsEnabled
-                  ? 'Open enquiries get follow-up reminders (in-app + push)'
-                  : 'Off — no follow-ups are scheduled or reminded',
+                  ? 'Daily 10 AM reminder for enquiries due a follow-up'
+                  : 'Off — Follow Up tab still shows due enquiries; no daily push',
               value: followUpsEnabled,
               onChanged: (value) async {
                 try {

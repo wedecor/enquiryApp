@@ -12,10 +12,12 @@ class EnquiryAssignToField extends ConsumerStatefulWidget {
     super.key,
     required this.selectedAssignedTo,
     required this.onAssignedToChanged,
+    this.handledBeforeHint,
   });
 
   final String? selectedAssignedTo;
   final ValueChanged<String?> onAssignedToChanged;
+  final String? handledBeforeHint;
 
   @override
   ConsumerState<EnquiryAssignToField> createState() => _EnquiryAssignToFieldState();
@@ -90,22 +92,38 @@ class _EnquiryAssignToFieldState extends ConsumerState<EnquiryAssignToField> {
           );
         }
 
-        return DropdownButtonFormField<String>(
-          initialValue: selected,
-          isExpanded: true,
-          borderRadius: AppRadius.large,
-          icon: const Icon(Icons.expand_more_rounded),
-          decoration: const InputDecoration(
-            labelText: 'Assign To',
-            prefixIcon: Icon(Icons.person_add_outlined),
-          ),
-          hint: const Text('Select user to assign'),
-          items: items,
-          onChanged: (value) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              widget.onAssignedToChanged(value);
-            });
-          },
+        final hint = widget.handledBeforeHint?.trim();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<String>(
+              initialValue: selected,
+              isExpanded: true,
+              borderRadius: AppRadius.large,
+              icon: const Icon(Icons.expand_more_rounded),
+              decoration: const InputDecoration(
+                labelText: 'Assign To',
+                prefixIcon: Icon(Icons.person_add_outlined),
+              ),
+              hint: const Text('Select user to assign'),
+              items: items,
+              onChanged: (value) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  widget.onAssignedToChanged(value);
+                });
+              },
+            ),
+            if (hint != null && hint.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: AppTokens.space1, left: AppTokens.space1),
+                child: Text(
+                  'Handled before by $hint',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+          ],
         );
       },
       loading: () => TextFormField(

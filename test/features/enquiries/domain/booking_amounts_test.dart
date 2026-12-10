@@ -19,7 +19,11 @@ void main() {
   group('derivePaymentStatus', () {
     test('uses canonical payment status values', () {
       final values = DropdownDefaults.paymentStatuses.map((m) => m['value']).toSet();
-      expect(values, containsAll([kPaymentStatusPaid, kPaymentStatusPartial]));
+      expect(
+        values,
+        containsAll([kPaymentStatusPaid, kPaymentStatusPartial, kPaymentStatusPending]),
+      );
+      expect(values.contains('overdue'), isFalse);
     });
 
     test('advance >= total is paid', () {
@@ -31,9 +35,13 @@ void main() {
       expect(derivePaymentStatus(total: 100000, advance: 25000), 'partial');
     });
 
-    test('nothing to derive leaves the status alone', () {
-      expect(derivePaymentStatus(total: 100000, advance: 0), isNull);
-      expect(derivePaymentStatus(total: 100000), isNull);
+    test('total with no / zero advance is pending', () {
+      expect(derivePaymentStatus(total: 100000, advance: 0), 'pending');
+      expect(derivePaymentStatus(total: 100000), 'pending');
+      expect(derivePaymentStatus(total: 100000, advance: null), 'pending');
+    });
+
+    test('no total clears (null) regardless of advance', () {
       expect(derivePaymentStatus(advance: 5000), isNull);
       expect(derivePaymentStatus(total: 0, advance: 5000), isNull);
       expect(derivePaymentStatus(), isNull);
@@ -114,15 +122,20 @@ void main() {
       });
     });
 
-    test('total only: amount written, payment status left alone', () {
+    test('total only: amount written and payment status becomes pending', () {
       expect(
         bookingAmountFields(
-          oldData: const {'paymentStatus': 'pending'},
+          oldData: const {'paymentStatus': 'partial'},
           totalText: '75000',
           advanceText: '',
           paymentStatusLabel: _label,
         ),
-        {'totalCost': 75000.0},
+        {
+          'totalCost': 75000.0,
+          'paymentStatus': 'pending',
+          'paymentStatusValue': 'pending',
+          'paymentStatusLabel': 'L:pending',
+        },
       );
     });
 
@@ -138,15 +151,24 @@ void main() {
       );
     });
 
-    test('clearing a stored amount writes null; unreadable text keeps it', () {
+    test('clearing total writes null amounts and clears payment status', () {
       expect(
         bookingAmountFields(
-          oldData: const {'totalCost': 100000, 'advancePaid': 5000},
+          oldData: const {
+            'totalCost': 100000,
+            'advancePaid': 5000,
+            'paymentStatusValue': 'partial',
+          },
           totalText: '',
           advanceText: '5.0.0',
           paymentStatusLabel: _label,
         ),
-        {'totalCost': null},
+        {
+          'totalCost': null,
+          'paymentStatus': null,
+          'paymentStatusValue': null,
+          'paymentStatusLabel': null,
+        },
       );
     });
   });

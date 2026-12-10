@@ -12,10 +12,12 @@ import '../../../../../shared/widgets/empty_state.dart';
 import '../../../../../shared/widgets/error_state.dart';
 import '../../../../../ui/primitives/primitives.dart';
 import '../../../data/enquiry_pagination_provider.dart';
+import '../../../data/enquiry_search_service.dart';
 import '../../../filters/apply_enquiry_filters.dart';
 import '../../../filters/filters_controller.dart';
 import '../../../filters/filters_state.dart';
 import '../enquiry_list_item.dart';
+import 'older_search_results.dart';
 
 /// Leaves room for the floating nav pill and FAB below the last row.
 const EdgeInsets _kListPadding = EdgeInsets.only(top: AppTokens.space1, bottom: 96);
@@ -108,19 +110,39 @@ class _EnquiriesStreamListState extends State<EnquiriesStreamList> {
           filters: filters,
           onClearFilters: widget.onClearFilters,
         );
-        if (!snapshot.hasData || snapshot.data!.docs.isEmpty) return empty;
+        final searchQuery = filters.searchQuery?.trim() ?? '';
+        // Server hits obey every filter except the text search itself.
+        final filtersWithoutSearch = filters.copyWith(searchQuery: null);
+        Widget olderResults(Set<String> shownIds) => OlderSearchResults(
+          query: searchQuery,
+          shownIds: shownIds,
+          dropdownLookup: dropdownLookup,
+          showAssignee: userRole == UserRole.admin,
+          include: (data) =>
+              matchesEnquiryFilters(data, filtersWithoutSearch, currentUserId: userUid),
+        );
+        Widget emptyWithOlder() {
+          if (!shouldSearchServer(searchQuery)) return empty;
+          return ListView(
+            padding: const EdgeInsets.only(top: AppTokens.space8, bottom: 96),
+            children: [empty, olderResults(const {})],
+          );
+        }
+
+        if (!snapshot.hasData || snapshot.data!.docs.isEmpty) return emptyWithOlder();
 
         final enquiries = snapshot.data!.docs.where((doc) {
           final data = doc.data() as Map<String, dynamic>;
           return matchesEnquiryFilters(data, filters, currentUserId: userUid);
         }).toList();
 
-        if (enquiries.isEmpty) return empty;
+        if (enquiries.isEmpty) return emptyWithOlder();
 
         final dataList = [for (final e in enquiries) e.data() as Map<String, dynamic>];
+        final shownIds = {for (final e in enquiries) e.id};
         return ListView.builder(
           padding: _kListPadding,
-          itemCount: enquiries.length + 1,
+          itemCount: enquiries.length + 2,
           itemBuilder: (context, index) {
             if (index == 0) {
               return ResultCountHeader(
@@ -130,6 +152,7 @@ class _EnquiriesStreamListState extends State<EnquiriesStreamList> {
                 dropdownLookup: dropdownLookup,
               );
             }
+            if (index == enquiries.length + 1) return olderResults(shownIds);
             final i = index - 1;
             final enquiryData = dataList[i];
             final assignedTo = enquiryData['assignedTo'] as String?;

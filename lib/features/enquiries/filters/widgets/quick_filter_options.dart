@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/auth/current_user_role_provider.dart';
+import '../../../dashboard/presentation/dashboard_scope.dart';
 import '../date_range_presets.dart';
 import '../filters_controller.dart';
 import '../filters_state.dart';
@@ -61,13 +61,10 @@ FilterDateRange _todayRange() => DateRangePreset.todayRange();
 FilterDateRange _thisWeekRange() => DateRangePreset.thisWeekRange();
 
 void _toggleAssignedToMe(WidgetRef ref) {
-  final currentFilters = ref.read(enquiryFiltersProvider);
-  if (currentFilters.assigneeId != null) {
-    ref.read(enquiryFiltersProvider.notifier).updateAssigneeFilter(null);
-  } else {
-    final uid = ref.read(currentUserUidProvider);
-    if (uid != null) {
-      ref.read(enquiryFiltersProvider.notifier).updateAssigneeFilter(uid);
-    }
+  final mine = ref.read(enquiryFiltersProvider).assigneeId != null;
+  // Keep Dashboard All/Mine in sync (shared enquiryFiltersProvider.assigneeId).
+  setDashboardScope(ref, mine: !mine);
+  if (mine) {
+    ref.read(dashboardShowUnassignedProvider.notifier).state = false;
   }
 }

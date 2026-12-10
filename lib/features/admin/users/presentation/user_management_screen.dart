@@ -12,14 +12,15 @@ import '../../../../core/services/firebase_auth_service.dart'
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../../../shared/models/user_model.dart' show UserRole;
-import '../../../../ui/primitives/primitives.dart';
 import '../../../../ui/components/glass_page_scaffold.dart';
 import '../../../../ui/components/glass_state_message.dart';
+import '../../../../ui/primitives/primitives.dart';
 import '../domain/user_model.dart' as domain;
 import 'invite_user_dialog.dart';
 import 'role_checker_panel.dart';
 import 'users_providers.dart';
 import 'widgets/confirm_dialog.dart';
+import 'widgets/deactivate_user_dialog.dart';
 import 'widgets/user_form_dialog.dart';
 import 'widgets/user_member_tile.dart';
 import 'widgets/users_admin_actions.dart';
@@ -339,6 +340,11 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
         'currentActive': user.isActive,
       });
 
+      if (user.isActive) {
+        unawaited(_deactivateUser(user));
+        return;
+      }
+
       showDialog<void>(
         context: context,
         builder: (context) => ConfirmDialog(
@@ -372,6 +378,30 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
         context,
       ).showSnackBar(SnackBar(content: Text('Access denied: ${e.toString()}')));
     }
+  }
+
+  Future<void> _deactivateUser(domain.UserModel user) async {
+    final decision = await confirmDeactivateUser(context, ref, user);
+    if (decision == null || !mounted) return;
+    unawaited(
+      logAdminAction(ref, 'user_status_toggle_confirmed', {
+        'targetUserId': user.uid,
+        'action': 'deactivate',
+        'openEnquiries': decision.openCount,
+        'reassigned': decision.reassign != null,
+      }),
+    );
+    try {
+      await ref
+          .read(userFormControllerProvider.notifier)
+          .toggleActive(user.uid, false, reassign: decision.reassign);
+    } catch (error) {
+      if (!mounted) return;
+      _showSnackBar('Failed to deactivate user: ${userAdminErrorMessage(error)}', isError: true);
+      return;
+    }
+    if (!mounted) return;
+    _showSnackBar(deactivatedMessage(decision), isError: false);
   }
 
   void _showSnackBar(String message, {required bool isError}) {

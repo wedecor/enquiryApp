@@ -63,9 +63,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [timingReportProvider.overrideWith((ref) async => report)],
-        child: MediaQuery(
-          data: const MediaQueryData(disableAnimations: true),
-          child: const MaterialApp(home: Scaffold(body: AnalyticsTimingTab())),
+        child: const MediaQuery(
+          data: MediaQueryData(disableAnimations: true),
+          child: MaterialApp(home: Scaffold(body: AnalyticsTimingTab())),
         ),
       ),
     );

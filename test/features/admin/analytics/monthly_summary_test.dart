@@ -5,9 +5,9 @@ import 'package:we_decor_enquiries/features/reengagement/domain/reengagement_sta
 void main() {
   // "Now" = 15 Nov 2026 IST afternoon ≈ 15 Nov 2026 09:00 UTC
   final now = DateTime.utc(2026, 11, 15, 9);
-  final oct = const SummaryMonth(2026, 10);
-  final nov = const SummaryMonth(2026, 11);
-  final sep = const SummaryMonth(2026, 9);
+  const oct = SummaryMonth(2026, 10);
+  const nov = SummaryMonth(2026, 11);
+  const sep = SummaryMonth(2026, 9);
 
   Map<String, dynamic> row(
     String id,

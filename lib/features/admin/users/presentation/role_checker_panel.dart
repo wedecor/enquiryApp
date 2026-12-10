@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../../../ui/components/tinted_icon_badge.dart';
-
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens.dart';
+import '../../../../ui/components/tinted_icon_badge.dart';
 import '../../../../ui/primitives/primitives.dart';
 
 class RoleCheckerPanel extends StatelessWidget {

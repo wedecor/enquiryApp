@@ -4,8 +4,8 @@ import '../../../core/constants/status_vocabulary.dart';
 
 /// Automatic follow-up state stored on an enquiry document.
 ///
-/// Scheduled follow-up system is switched off (Nov 2026: Follow Up tab uses the
-/// 10-day rule in `shouldShowReminder` instead). Kept for existing fields / tests.
+/// Old scheduled cadence pipeline is off by default. Follow Up tab uses
+/// `isFollowUpDue` (window + quiet hours). Kept for existing fields / tests.
 ///
 /// Formerly: Cloud Functions (`functions/src/followUps*.ts`) + `FollowUpService`.
 /// docs/IMPLEMENTATION_PLAN_2026-11.md.

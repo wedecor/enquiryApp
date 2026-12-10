@@ -32,7 +32,7 @@ void main() {
     });
   });
 
-  group('ContactLogService.statusPromotionFields', () {
+  group('ContactLogService.newToInTalksFields / statusPromotionFields', () {
     test('WhatsApp on a New enquiry moves it to In Talks', () {
       final fields = ContactLogService.statusPromotionFields(
         const {'statusValue': 'new'},
@@ -44,6 +44,15 @@ void main() {
       expect(fields.containsKey('inTalksAt'), isTrue);
     });
 
+    test('call on a New enquiry also promotes', () {
+      final fields = ContactLogService.statusPromotionFields(
+        const {'statusValue': 'enquired'},
+        type: ContactType.call,
+        uid: 'u1',
+      );
+      expect(fields['statusValue'], 'in_talks');
+    });
+
     test('keeps an existing inTalksAt', () {
       final fields = ContactLogService.statusPromotionFields(
         {'statusValue': 'new', 'inTalksAt': DateTime(2026)},
@@ -53,15 +62,16 @@ void main() {
       expect(fields.containsKey('inTalksAt'), isFalse);
     });
 
-    test('no change for calls or other statuses', () {
-      expect(
-        ContactLogService.statusPromotionFields(
-          const {'statusValue': 'new'},
-          type: ContactType.call,
-          uid: 'u1',
-        ),
-        isEmpty,
+    test('Follow Up reminder WhatsApp also promotes New → In Talks', () {
+      final fields = ContactLogService.statusPromotionFields(
+        const {'statusValue': 'new'},
+        type: ContactType.reminder,
+        uid: 'u1',
       );
+      expect(fields['statusValue'], 'in_talks');
+    });
+
+    test('no change for review / reengagement or non-New', () {
       expect(
         ContactLogService.statusPromotionFields(
           const {'statusValue': 'approved'},
@@ -70,6 +80,96 @@ void main() {
         ),
         isEmpty,
       );
+      expect(
+        ContactLogService.statusPromotionFields(
+          const {'statusValue': 'new'},
+          type: ContactType.reengagement,
+          uid: 'u1',
+        ),
+        isEmpty,
+      );
+      expect(
+        ContactLogService.statusPromotionFields(
+          const {'statusValue': 'new'},
+          type: ContactType.reviewRequest,
+          uid: 'u1',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('promotion history keeps the real old raw status', () {
+      expect(ContactLogService.promotionOldStatus(const {'statusValue': 'enquired'}), 'enquired');
+      expect(ContactLogService.promotionOldStatus(const {'statusValue': 'New'}), 'New');
+      expect(ContactLogService.promotionOldStatus(const {'statusValue': 'new'}), 'new');
+    });
+
+    test('newToInTalksFields matches promotion payload', () {
+      const data = {'statusValue': 'enquired'};
+      expect(
+        ContactLogService.newToInTalksFields(data, 'u1'),
+        ContactLogService.statusPromotionFields(data, type: ContactType.call, uid: 'u1'),
+      );
+    });
+  });
+
+  group('ContactLogService.shouldAutoAssign / autoAssignFields', () {
+    test('claims unassigned open enquiries on call, WhatsApp, or Follow Up reminder', () {
+      expect(
+        ContactLogService.shouldAutoAssign(const {'statusValue': 'new'}, type: ContactType.call),
+        isTrue,
+      );
+      expect(
+        ContactLogService.shouldAutoAssign(const {
+          'statusValue': 'in_talks',
+        }, type: ContactType.whatsapp),
+        isTrue,
+      );
+      expect(
+        ContactLogService.shouldAutoAssign(const {
+          'statusValue': 'new',
+        }, type: ContactType.reminder),
+        isTrue,
+      );
+      expect(
+        ContactLogService.shouldAutoAssign(const {
+          'statusValue': 'approved',
+        }, type: ContactType.call),
+        isTrue,
+      );
+      expect(
+        ContactLogService.shouldAutoAssign(const {
+          'statusValue': 'new',
+          'assignedTo': 'other',
+        }, type: ContactType.call),
+        isFalse,
+      );
+      expect(
+        ContactLogService.shouldAutoAssign(const {
+          'statusValue': 'completed',
+        }, type: ContactType.call),
+        isFalse,
+      );
+      expect(
+        ContactLogService.shouldAutoAssign(const {
+          'statusValue': 'new',
+        }, type: ContactType.reviewRequest),
+        isFalse,
+      );
+      expect(
+        ContactLogService.shouldAutoAssign(const {
+          'statusValue': 'new',
+        }, type: ContactType.reengagement),
+        isFalse,
+      );
+    });
+
+    test('autoAssignFields sets assignee + updatedBy for self-notify skip', () {
+      final fields = ContactLogService.autoAssignFields(uid: 'admin1', assigneeName: 'Ada');
+      expect(fields['assignedTo'], 'admin1');
+      expect(fields[EnquiryFields.assigneeName], 'Ada');
+      expect(fields['updatedBy'], 'admin1');
+      expect(fields.containsKey('updatedAt'), isTrue);
     });
   });
 }

@@ -966,6 +966,9 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
       await assertFails(doc(STAFF_UID, 'staff').update({ followUpNotifiedStage: 'overdue', followUpSeq: 5 }));
       await assertFails(doc(STAFF_UID, 'staff').update({ followUpLastNotifiedAt: new Date() }));
       await assertFails(doc(ADMIN_UID, 'admin').update({ pastEventReviewAt: null }));
+      await assertFails(doc(ADMIN_UID, 'admin').update({ uncontactedAlert1At: new Date() }));
+      await assertFails(doc(ADMIN_UID, 'admin').update({ uncontactedAlert2At: new Date() }));
+      await assertFails(doc(ADMIN_UID, 'admin').update({ preEventConfirmNotifiedAt: new Date() }));
     });
 
     test('❌ Completion must be attributed to the caller', async () => {

@@ -56,7 +56,7 @@ if ask "Build the release APK and update public/android/version.json?"; then
     j.forceUpdate = false; j.sha256 = sha; j.releaseDate = new Date().toISOString().slice(0,10);
     fs.writeFileSync(p, JSON.stringify(j,null,2)+"\n");
   ' "$NAME" "$BUILD" "$SHA"
-  echo "version.json -> $NAME+$BUILD (forced), sha256 $SHA" | tee -a "$LOG/summary.txt"
+  echo "version.json -> $NAME+$BUILD (optional update), sha256 $SHA" | tee -a "$LOG/summary.txt"
   BUILD_HOSTING=true
 else
   echo "Skipped release build." | tee -a "$LOG/summary.txt"

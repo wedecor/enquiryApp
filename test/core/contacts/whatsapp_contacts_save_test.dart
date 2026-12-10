@@ -81,6 +81,47 @@ void main() {
     expect(methods, isNot(contains('saveContact')));
   });
 
+  test('updateExisting renames with the resolved (next upcoming) date', () async {
+    inContacts = true;
+    Map<String, Object?>? renameArgs;
+    final base = WhatsAppContacts.debugInvoker!;
+    WhatsAppContacts.debugInvoker = (method, args) async {
+      if (method == 'updateContactName') renameArgs = args;
+      return base(method, args);
+    };
+
+    await WhatsAppContacts.saveCustomerIfNeeded(
+      customerName: 'Sahana Gowda',
+      customerPhone: '9380368142',
+      eventDate: DateTime(2027, 3, 1),
+      resolveEventDate: () async => DateTime(2026, 12, 20),
+      updateExisting: true,
+    );
+
+    expect(renameArgs?['name'], 'Sahana Gowda – We Decor · 20 Dec 2026');
+  });
+
+  test('resolveEventDate is not called when permission is missing', () async {
+    hasPermission = false;
+    SharedPreferences.setMockInitialValues({
+      WhatsAppContacts.prefEnabled: true,
+      WhatsAppContacts.prefDenied: true,
+    });
+    var resolved = false;
+
+    await WhatsAppContacts.saveCustomerIfNeeded(
+      customerName: 'Sahana Gowda',
+      customerPhone: '9380368142',
+      resolveEventDate: () async {
+        resolved = true;
+        return null;
+      },
+      updateExisting: true,
+    );
+
+    expect(resolved, isFalse);
+  });
+
   test('saveCustomerIfNeeded no-ops when permission missing', () async {
     hasPermission = false;
     SharedPreferences.setMockInitialValues({

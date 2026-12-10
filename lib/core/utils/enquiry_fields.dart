@@ -1,4 +1,5 @@
 /// Shared helpers for canonical vs legacy enquiry Firestore fields.
+library;
 
 /// Notes text — prefers `notes`, falls back to legacy `description`.
 String? enquiryNotesFrom(Map<String, dynamic> data) {

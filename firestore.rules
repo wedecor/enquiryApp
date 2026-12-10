@@ -260,7 +260,13 @@ service cloud.firestore {
     function isValidFollowUpChange() {
       let d = request.resource.data;
       let changed = d.diff(resource.data).affectedKeys();
-      return !changed.hasAny(['pastEventReviewAt', 'followUpLastNotifiedAt'])
+      return !changed.hasAny([
+          'pastEventReviewAt',
+          'followUpLastNotifiedAt',
+          'uncontactedAlert1At',
+          'uncontactedAlert2At',
+          'preEventConfirmNotifiedAt',
+        ])
         && (!changed.hasAny(followUpFields()) || (
           d.get('followUpSeq', 0) == resource.data.get('followUpSeq', 0) + 1
           && d.get('followUpNotifiedStage', null) == null

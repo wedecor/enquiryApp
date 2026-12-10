@@ -46,7 +46,7 @@ void main() {
           isAdminProvider.overrideWith((ref) => true),
           currentUserWithFirestoreProvider.overrideWith(
             (ref) => Stream.value(
-              UserModel(
+              const UserModel(
                 uid: 'admin1',
                 name: 'Admin',
                 email: 'admin@test.com',

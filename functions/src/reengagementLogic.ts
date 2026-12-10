@@ -251,7 +251,7 @@ export const OPEN_STATUSES = new Set(["new", "in_talks", "approved"]);
 /** Occasion kinds that never get a yearly wish: a company has no personal occasion. */
 export const NO_WISH_KINDS: ReadonlySet<OccasionKind> = new Set<OccasionKind>(["corporate"]);
 
-/** Inputs for [isWishEligible]. Status is irrelevant — only the occasion date and exclusions. */
+/** Inputs for [isWishEligible]. */
 export type WishEligibilityInput = {
   /** Occasion event date (main / wedding-anchor function). Must be before today IST. */
   eventDate: Date | null;
@@ -269,13 +269,18 @@ export type WishEligibilityInput = {
   phoneNormalized?: string;
   /** `customer_prefs.noReminders === true`. */
   optedOut?: boolean;
+  /**
+   * Canonical enquiry status (or raw that resolves via the caller). Cancelled
+   * bookings never get yearly wishes.
+   */
+  status?: string | null;
 };
 
 /**
  * Yearly-wish eligibility: occasion date is in the past (IST), not merged, not
- * duplicate/out_of_scope/event_cancelled, not corporate, reminders on, usable phone
- * when given, not opted out. Status does not matter (completed, lost, or open-past
- * all qualify).
+ * duplicate/out_of_scope/event_cancelled, not corporate, not cancelled, reminders
+ * on, usable phone when given, not opted out. Completed, lost, or open-past all
+ * still qualify when the other checks pass.
  */
 export function isWishEligible(input: WishEligibilityInput): boolean {
   if (!input.eventDate) return false;
@@ -283,6 +288,7 @@ export function isWishEligible(input: WishEligibilityInput): boolean {
   if (istDayStart(input.eventDate).getTime() >= istDayStart(now).getTime()) return false;
   if (input.merged) return false;
   if (typeof input.lostReason === "string" && NO_WISH_LOST_REASONS.has(input.lostReason)) return false;
+  if (input.status === "cancelled") return false;
   const kind = isOccasionKind(input.occasionKind)
     ? input.occasionKind
     : occasionKindFor(input.eventTypeValue, input.eventTypeLabel);
@@ -296,7 +302,7 @@ export function isWishEligible(input: WishEligibilityInput): boolean {
 }
 
 /**
- * Thin wrapper around [isWishEligible] for older call sites. Status / reachedInTalks /
+ * Thin wrapper around [isWishEligible] for older call sites. reachedInTalks /
  * autoClosed are ignored — past event date is what matters now.
  */
 export function isWishEligibleLost(

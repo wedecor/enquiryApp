@@ -1,7 +1,7 @@
 import { logger } from "firebase-functions/v2";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
-import { onDocumentWritten } from "firebase-functions/v2/firestore";
+import { onDocumentDeleted, onDocumentWritten } from "firebase-functions/v2/firestore";
 import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { occasionEventOf } from "./eventFunctions";
 import { IST_TIME_ZONE, istDayStart } from "./istTime";
@@ -19,6 +19,7 @@ import {
   reminderSummary,
   selectReminders,
 } from "./reengagementLogic";
+import { skipPendingReminders } from "./skipReminders";
 import { canonicalStatus } from "./statusVocabulary";
 import { isActiveUserData, requireActiveAdmin } from "./auth";
 
@@ -64,7 +65,7 @@ function eventTypeLabelOf(data: FirebaseFirestore.DocumentData): string {
   return value ? titleCase(value) : "Event";
 }
 
-/** Wish-eligible under the past-event rule (see isWishEligible). Status is ignored. */
+/** Wish-eligible under the past-event rule (see isWishEligible). Cancelled never qualify. */
 export function wishEligibleOf(
   data: FirebaseFirestore.DocumentData,
   now: Date = new Date()
@@ -80,6 +81,7 @@ export function wishEligibleOf(
     eventTypeLabel: event.eventTypeLabel,
     remindersOn: data.occasionReminders !== false,
     phoneNormalized: phoneOf(data),
+    status: canonicalStatus(data.statusValue),
   });
 }
 
@@ -110,6 +112,17 @@ export const onEnquiryCompletedStampOccasion = onDocumentWritten("enquiries/{enq
   const after = event.data?.after?.data();
   if (!after) return;
   const before = event.data?.before?.data();
+  const enquiryId = event.params.enquiryId;
+  const beforeStatus = before ? canonicalStatus(before.statusValue) : null;
+  const afterStatus = canonicalStatus(after.statusValue);
+  // Cancelled bookings: drop any queued yearly wishes for this enquiry.
+  if (afterStatus === "cancelled" && beforeStatus !== "cancelled") {
+    try {
+      await skipPendingReminders(getFirestore(), { enquiryId }, "cancelled", "system:reengagement");
+    } catch (error: any) {
+      logger.error("Skip reminders on cancel failed", { enquiryId, error: error?.message });
+    }
+  }
   if (!wishEligibleOf(after)) return;
   if (after.occasionManual === true) return;
   const stamped = hasOccasionStamp({
@@ -117,8 +130,6 @@ export const onEnquiryCompletedStampOccasion = onDocumentWritten("enquiries/{enq
     occasionMonthDay: after.occasionMonthDay,
     occasionDate: toDate(after.occasionDate),
   });
-  const beforeStatus = before ? canonicalStatus(before.statusValue) : null;
-  const afterStatus = canonicalStatus(after.statusValue);
   const statusChanged = !before || beforeStatus !== afterStatus;
   // Event date / type corrected → re-stamp (stamp never changes those fields).
   const beforeEvent = before ? occasionEventOf(before) : null;
@@ -135,7 +146,6 @@ export const onEnquiryCompletedStampOccasion = onDocumentWritten("enquiries/{enq
     (!!before && !wishEligibleOf(before) && wishEligibleOf(after));
   if (!(newlyEligible && !stamped) && !(stamped && eventChanged)) return;
 
-  const enquiryId = event.params.enquiryId;
   const db = getFirestore();
   try {
     const stamps = await planOccasionStamps(db, enquiryId, after);
@@ -503,4 +513,21 @@ export const runReengagementNow = onCall<unknown, Promise<ReengagementRunResult>
       throw new HttpsError("internal", "Could not check reminders. Try again later.");
     }
   }
+);
+
+/**
+ * Soft-delete (and hard delete) removes `enquiries/{id}` — skip that enquiry's
+ * pending yearly wishes. Restore does nothing; the next schedule scan re-queues.
+ */
+export const onEnquiryDeletedSkipReminders = onDocumentDeleted(
+  "enquiries/{enquiryId}",
+  async (event) => {
+    const enquiryId = event.params.enquiryId;
+    try {
+      await skipPendingReminders(getFirestore(), { enquiryId }, "enquiry_deleted", "system:reengagement");
+    } catch (error: any) {
+      logger.error("Skip reminders on enquiry delete failed", { enquiryId, error: error?.message });
+      throw error;
+    }
+  },
 );

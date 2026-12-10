@@ -18,6 +18,7 @@ class EnquiryFormPipelineFields extends ConsumerWidget {
     required this.onPriorityChanged,
     required this.selectedAssignedTo,
     required this.onAssignedToChanged,
+    this.handledBeforeHint,
     this.selectedSource,
     this.onSourceChanged,
     this.showLeadSource = false,
@@ -30,6 +31,9 @@ class EnquiryFormPipelineFields extends ConsumerWidget {
   final ValueChanged<String?> onPriorityChanged;
   final String? selectedAssignedTo;
   final ValueChanged<String?> onAssignedToChanged;
+
+  /// Shown under Assign To when lookup suggested a prior handler.
+  final String? handledBeforeHint;
   final String? selectedSource;
   final ValueChanged<String?>? onSourceChanged;
   final bool showLeadSource;
@@ -108,6 +112,7 @@ class EnquiryFormPipelineFields extends ConsumerWidget {
             return EnquiryAssignToField(
               selectedAssignedTo: selectedAssignedTo,
               onAssignedToChanged: onAssignedToChanged,
+              handledBeforeHint: handledBeforeHint,
             );
           },
           loading: () => TextFormField(

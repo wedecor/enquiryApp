@@ -51,6 +51,8 @@ final lastReviewRequestAtProvider = StreamProvider.autoDispose.family<DateTime?,
 /// * `enquiries/{id}/contacts/{auto}` → `{type, at, by}`
 /// * on the enquiry: `lastContactAt`, `contactCount` (+1), `firstContactAt`
 ///   (first time), and for review asks `reviewAskedAt` / `lastReviewRequestedAt`.
+/// * Auto-assigns an unassigned open enquiry on call / WhatsApp (admins only by
+///   rules — staff cannot read unassigned).
 class ContactLogService {
   ContactLogService(this._firestore, this._currentUid);
 
@@ -66,21 +68,38 @@ class ContactLogService {
       return false;
     }
     final enquiryRef = _firestore.collection('enquiries').doc(enquiryId);
+    final userRef = _firestore.collection('users').doc(uid);
 
     try {
       await _firestore.runTransaction<void>((tx) async {
         final snap = await tx.get(enquiryRef);
         if (!snap.exists) return;
         final data = snap.data() ?? const <String, dynamic>{};
+        final shouldAssign = shouldAutoAssign(data, type: type);
+        // All reads before writes (Firestore transaction rule).
+        final userSnap = shouldAssign ? await tx.get(userRef) : null;
+
         final contactRef = enquiryRef.collection('contacts').doc();
         tx.set(contactRef, {'type': type.value, 'at': FieldValue.serverTimestamp(), 'by': uid});
         final promote = statusPromotionFields(data, type: type, uid: uid);
-        tx.update(enquiryRef, {...contactUpdateFields(data, type: type), ...promote});
+        final assign = shouldAssign
+            ? autoAssignFields(uid: uid, assigneeName: _nameFromUserDoc(userSnap?.data()))
+            : const <String, Object>{};
+        tx.update(enquiryRef, {...contactUpdateFields(data, type: type), ...promote, ...assign});
         if (promote.isNotEmpty) {
           tx.set(enquiryRef.collection('history').doc(), {
             'field_changed': 'statusValue',
-            'old_value': EnquiryStatus.newEnquiry.value,
+            'old_value': promotionOldStatus(data),
             'new_value': EnquiryStatus.inTalks.value,
+            'user_id': uid,
+            'timestamp': FieldValue.serverTimestamp(),
+          });
+        }
+        if (assign.isNotEmpty) {
+          tx.set(enquiryRef.collection('history').doc(), {
+            'field_changed': 'assignedTo',
+            'old_value': null,
+            'new_value': uid,
             'user_id': uid,
             'timestamp': FieldValue.serverTimestamp(),
           });
@@ -122,16 +141,8 @@ class ContactLogService {
     }
   }
 
-  /// A WhatsApp opened on a **New** enquiry means the customer has been contacted:
-  /// move it to In Talks (stamps `inTalksAt` the first time). Empty for anything else.
-  static Map<String, Object> statusPromotionFields(
-    Map<String, dynamic> enquiryData, {
-    required ContactType? type,
-    required String uid,
-  }) {
-    if (type != ContactType.whatsapp) return const {};
-    final status = EnquiryStatus.fromValue(enquiryData['statusValue'] as String?);
-    if (status != EnquiryStatus.newEnquiry) return const {};
+  /// Shared New → In Talks field set (call / WhatsApp / quote sent).
+  static Map<String, Object> newToInTalksFields(Map<String, dynamic> enquiryData, String uid) {
     return {
       'statusValue': EnquiryStatus.inTalks.value,
       'statusLabel': EnquiryStatus.inTalks.label,
@@ -142,6 +153,73 @@ class ContactLogService {
       'status': FieldValue.delete(),
       'status_slug': FieldValue.delete(),
     };
+  }
+
+  /// History `old_value` for a New → In Talks promotion: the stored raw value
+  /// (a legacy `enquired` stays `enquired`), never a hard-coded `new`.
+  static String promotionOldStatus(Map<String, dynamic> enquiryData) {
+    final raw = enquiryData['statusValue'];
+    return raw is String && raw.isNotEmpty ? raw : EnquiryStatus.newEnquiry.value;
+  }
+
+  /// Call / WhatsApp / Follow Up reminder WhatsApp on a **New** enquiry → In Talks.
+  /// Wishes and review requests never promote.
+  static Map<String, Object> statusPromotionFields(
+    Map<String, dynamic> enquiryData, {
+    required ContactType? type,
+    required String uid,
+  }) {
+    if (!isAssigningContactType(type)) return const {};
+    final status = EnquiryStatus.fromValue(enquiryData['statusValue'] as String?);
+    if (status != EnquiryStatus.newEnquiry) return const {};
+    return newToInTalksFields(enquiryData, uid);
+  }
+
+  /// True when [assignedTo] is null or blank.
+  static bool isUnassigned(Map<String, dynamic> enquiryData) {
+    final raw = enquiryData['assignedTo'];
+    if (raw == null) return true;
+    if (raw is String) return raw.trim().isEmpty;
+    return false;
+  }
+
+  /// Open pipeline statuses that may take an auto-assignee.
+  static bool isOpenForAutoAssign(Map<String, dynamic> enquiryData) {
+    final status = EnquiryStatus.fromValue(enquiryData['statusValue'] as String?);
+    return status == EnquiryStatus.newEnquiry ||
+        status == EnquiryStatus.inTalks ||
+        status == EnquiryStatus.approved;
+  }
+
+  /// Call / WhatsApp / Follow Up reminder WhatsApp — not wishes or review requests.
+  static bool isAssigningContactType(ContactType? type) {
+    return type == ContactType.call || type == ContactType.whatsapp || type == ContactType.reminder;
+  }
+
+  /// Unassigned + open + assigning contact type → claim for the actor. Never overwrites.
+  static bool shouldAutoAssign(Map<String, dynamic> enquiryData, {ContactType? type}) {
+    return isUnassigned(enquiryData) &&
+        isOpenForAutoAssign(enquiryData) &&
+        isAssigningContactType(type);
+  }
+
+  /// Enquiry fields for claiming an unassigned lead. Sets [updatedBy] so the
+  /// notify trigger can skip a self-assignment push.
+  static Map<String, Object> autoAssignFields({required String uid, required String assigneeName}) {
+    return {
+      'assignedTo': uid,
+      EnquiryFields.assigneeName: assigneeName,
+      'updatedBy': uid,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+  }
+
+  static String _nameFromUserDoc(Map<String, dynamic>? data) {
+    final name = (data?['name'] as String?)?.trim();
+    if (name != null && name.isNotEmpty) return name;
+    final email = (data?['email'] as String?)?.trim();
+    if (email != null && email.isNotEmpty) return email;
+    return 'User';
   }
 
   /// Fields to write on the enquiry for one new contact.

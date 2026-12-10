@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/tokens.dart';
-import '../../../ui/primitives/primitives.dart';
 import '../../../ui/components/glass_page_scaffold.dart';
+import '../../../ui/primitives/primitives.dart';
 
 class LegalSection {
   const LegalSection({required this.title, required this.content});

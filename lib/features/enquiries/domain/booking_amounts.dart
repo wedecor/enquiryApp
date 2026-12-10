@@ -12,6 +12,7 @@ import '../../../core/constants/status_vocabulary.dart';
 /// Canonical payment status values (see `DropdownDefaults.paymentStatuses`).
 const String kPaymentStatusPaid = 'paid';
 const String kPaymentStatusPartial = 'partial';
+const String kPaymentStatusPending = 'pending';
 
 /// Amount typed in a field → number; empty or unreadable → null. Same parsing as
 /// the edit form (`double.tryParse` on the trimmed text).
@@ -20,11 +21,18 @@ double? parseAmountText(String? value) {
   return double.tryParse(value.trim());
 }
 
-/// Payment status implied by the amounts: advance ≥ total → paid, some advance →
-/// partial, otherwise null (leave the stored status as it is).
+/// Payment status implied by the amounts.
+///
+/// * no total → `null` (caller clears `paymentStatus*`)
+/// * advance ≥ total → `paid`
+/// * 0 < advance < total → `partial`
+/// * advance 0 / empty / null → `pending`
 String? derivePaymentStatus({double? total, double? advance}) {
-  if (total == null || total <= 0 || advance == null || advance <= 0) return null;
-  return advance >= total ? kPaymentStatusPaid : kPaymentStatusPartial;
+  if (total == null || total <= 0) return null;
+  final adv = advance ?? 0;
+  if (adv <= 0) return kPaymentStatusPending;
+  if (adv >= total) return kPaymentStatusPaid;
+  return kPaymentStatusPartial;
 }
 
 /// "₹1,50,000" (Indian digit grouping; decimals only when present).
@@ -94,7 +102,14 @@ Map<String, Object?> bookingAmountFields({
   };
   final derived = derivePaymentStatus(total: newTotal, advance: newAdvance);
   final oldStatus = oldData['paymentStatusValue'] ?? oldData['paymentStatus'];
-  if (derived != null && derived != oldStatus) {
+  if (derived == null) {
+    // No total → clear payment status (do not leave a stale pending/partial/paid).
+    if (oldStatus != null) {
+      fields['paymentStatus'] = null;
+      fields['paymentStatusValue'] = null;
+      fields['paymentStatusLabel'] = null;
+    }
+  } else if (derived != oldStatus) {
     fields['paymentStatus'] = derived;
     fields['paymentStatusValue'] = derived;
     fields['paymentStatusLabel'] = paymentStatusLabel(derived);

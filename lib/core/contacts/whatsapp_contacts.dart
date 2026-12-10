@@ -180,12 +180,15 @@ class WhatsAppContacts {
   /// already exists is renamed to the current name/date. Never throws; enquiry save must not depend on this.
   ///
   /// Prefers [whatsappPhone] when set, otherwise [customerPhone].
+  /// [resolveEventDate], when given, replaces [eventDate] and is only awaited once
+  /// a contact will actually be written (Android, permission, valid number).
   static Future<bool> saveCustomerIfNeeded({
     BuildContext? context,
     required String customerName,
     required String customerPhone,
     String? whatsappPhone,
     DateTime? eventDate,
+    Future<DateTime?> Function()? resolveEventDate,
     ContactLauncher? launcher,
     bool updateExisting = false,
   }) async {
@@ -208,7 +211,8 @@ class WhatsAppContacts {
         return false;
       }
 
-      final name = contactDisplayName(customerName, eventDate: eventDate);
+      final date = resolveEventDate != null ? await resolveEventDate() : eventDate;
+      final name = contactDisplayName(customerName, eventDate: date);
       if (await isInContacts(digits)) {
         // Edit flow: keep the app-created contact's name/date in sync.
         if (updateExisting) await updateContactName(name: name, phone: digits);

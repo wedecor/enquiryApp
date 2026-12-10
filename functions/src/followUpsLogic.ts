@@ -23,20 +23,47 @@ export const SYSTEM_FOLLOW_UPS = "system:followups";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Calendar days from today (IST) to the first upcoming function for the daily
- * follow-up push / Follow Up tab. Must match `kFollowUpLeadDays` in Dart
- * (`dashboard_enquiry_utils.dart`).
+ * Inclusive IST calendar-day window for auto follow-up (today .. today+N).
+ * Must match `kFollowUpWindowDays` in Dart (`dashboard_enquiry_utils.dart`).
  */
-export const FOLLOW_UP_LEAD_DAYS = 10;
+export const FOLLOW_UP_WINDOW_DAYS = 10;
 
-/** Query window for top-level `eventDate` (last function day on multi-function). */
+/**
+ * Hours after last contact / follow-up WhatsApp before the enquiry is due again.
+ * Must match `kFollowUpQuietHours` in Dart.
+ */
+export const FOLLOW_UP_QUIET_HOURS = 48;
+
+/** @deprecated Use FOLLOW_UP_WINDOW_DAYS. Kept for older call sites / docs. */
+export const FOLLOW_UP_LEAD_DAYS = FOLLOW_UP_WINDOW_DAYS;
+
+/**
+ * Upper bound on top-level `eventDate` for the daily job query. Multi-function
+ * bookings store the *last* function day there, so this stays wider than the
+ * follow-up window; earliest-upcoming filtering happens in `isFollowUpDue`.
+ */
 export const FOLLOW_UP_EVENT_QUERY_DAYS = 41;
 
-export type FollowUpReason = "auto" | "callback" | "manual" | "past_event";
+export type FollowUpReason = "auto" | "callback" | "manual" | "past_event" | "pre_event_confirm";
+
+/** Inclusive IST day window before first function for pre-event confirm (1..2). */
+export const PRE_EVENT_CONFIRM_MIN_DAYS = 1;
+export const PRE_EVENT_CONFIRM_MAX_DAYS = 2;
+/** @deprecated Use PRE_EVENT_CONFIRM_MAX_DAYS. */
+export const PRE_EVENT_CONFIRM_DAYS = PRE_EVENT_CONFIRM_MAX_DAYS;
 export type ReminderStage = "due" | "overdue";
 
 export type FollowUpConfig = {
+  /**
+   * Old scheduled due/overdue pipeline (`planFollowUpOnWrite`, backfill, 3-day
+   * cadence). Server-only `scheduledFollowUpsEnabled === true` (absent = off).
+   */
   enabled: boolean;
+  /**
+   * Daily 10:00 IST job (`runFollowUpReminders`) + pre-event push.
+   * Settings toggle `followUpsEnabled` (absent = on).
+   */
+  dailyRemindersEnabled: boolean;
   /**
    * Days from a completed follow-up to the next one
    * (app_config/notifications.reminderDaysDefault). Not used for the first chase,
@@ -53,12 +80,12 @@ export type FollowUpConfig = {
 };
 
 /**
- * Approved defaults (Nov 2026): first follow-up 10:00 IST the day after the enquiry
- * is created; after each completed follow-up, the next one 3 days later at 10:00 IST;
- * one overdue reminder 24 h after the due time.
+ * Approved defaults: old cadence pipeline off; daily 10 AM reminders on;
+ * first scheduled chase next morning 10:00 IST when the old pipeline is enabled.
  */
 export const DEFAULT_FOLLOW_UP_CONFIG: FollowUpConfig = {
   enabled: false,
+  dailyRemindersEnabled: true,
   cadenceDays: 3,
   dueHourIst: 10,
   overdueHours: 24,
@@ -80,8 +107,10 @@ export function parseFollowUpConfig(data: Record<string, unknown> | undefined): 
         .filter((s): s is CanonicalStatus => s === "new" || s === "in_talks" || s === "approved")
     : [];
   return {
-    // Opt-in only: scheduled due/overdue follow-ups stay off unless explicitly enabled.
-    enabled: d.followUpsEnabled === true,
+    // Old cadence pipeline: opt-in only via server-only scheduledFollowUpsEnabled.
+    enabled: d.scheduledFollowUpsEnabled === true,
+    // Settings toggle followUpsEnabled: absent = on (daily 10 AM job).
+    dailyRemindersEnabled: d.followUpsEnabled !== false,
     cadenceDays: intIn(d.reminderDaysDefault, 1, 30, DEFAULT_FOLLOW_UP_CONFIG.cadenceDays),
     dueHourIst: intIn(d.followUpDueHourIst, 0, 23, DEFAULT_FOLLOW_UP_CONFIG.dueHourIst),
     overdueHours: intIn(d.followUpOverdueHours, 1, 24 * 14, DEFAULT_FOLLOW_UP_CONFIG.overdueHours),
@@ -362,32 +391,93 @@ export function reminderContent(
   };
 }
 
-/** True when In Talks (aliases) and first upcoming function is exactly +FOLLOW_UP_LEAD_DAYS IST. */
-export function isTenDayFollowUpMatch(data: Record<string, unknown>, now: Date): boolean {
+/** True when past-event review is open (`pastEventReviewAt` or reason past_event). */
+export function isPastEventFollowUp(data: Record<string, unknown>): boolean {
+  return data.pastEventReviewAt != null || str(data.followUpReason) === "past_event";
+}
+
+/** False when lastContactAt or lastReminderSentAt is within FOLLOW_UP_QUIET_HOURS. */
+export function isOutsideQuietWindow(data: Record<string, unknown>, now: Date): boolean {
+  const cutoff = now.getTime() - FOLLOW_UP_QUIET_HOURS * 60 * 60 * 1000;
+  for (const key of ["lastContactAt", "lastReminderSentAt"] as const) {
+    const at = toDate(data[key]);
+    // "older than now − 48h" → equal to cutoff still counts as within the quiet window.
+    if (at && at.getTime() >= cutoff) return false;
+  }
+  return true;
+}
+
+export type FollowUpDueOptions = {
+  /**
+   * Include past-event open enquiries (Follow Up tab). Daily job passes false —
+   * those were already notified by `flagPastEventOpenEnquiries`.
+   */
+  includePastEvent?: boolean;
+};
+
+/**
+ * Approved booking due for a "Confirm timing & venue" call when the first
+ * function is 1 or 2 IST days away. Skipped when approved less than 2 days
+ * before the event. One push max is enforced via `preEventConfirmNotifiedAt`.
+ */
+export function isPreEventConfirmDue(data: Record<string, unknown>, now: Date): boolean {
   if (data.mergedInto) return false;
-  if (canonicalStatus(data.statusValue) !== "in_talks") return false;
+  if (canonicalStatus(data.statusValue) !== "approved") return false;
+  if (!isOutsideQuietWindow(data, now)) return false;
   const upcoming = earliestUpcomingFunctionDate(data, now);
   if (!upcoming) return false;
   const days = Math.round((istDayStart(upcoming).getTime() - istDayStart(now).getTime()) / DAY_MS);
-  return days === FOLLOW_UP_LEAD_DAYS;
+  if (days < PRE_EVENT_CONFIRM_MIN_DAYS || days > PRE_EVENT_CONFIRM_MAX_DAYS) return false;
+  const approvedAt = toDate(data.approvedAt);
+  if (approvedAt) {
+    const approvedDaysBefore = Math.round(
+      (istDayStart(upcoming).getTime() - istDayStart(approvedAt).getTime()) / DAY_MS,
+    );
+    if (approvedDaysBefore < PRE_EVENT_CONFIRM_MAX_DAYS) return false;
+  }
+  return true;
 }
 
-/** `fu10_{enquiryId}_{yyyy-mm-dd}` in IST. */
-export function tenDayNotificationId(enquiryId: string, now: Date): string {
-  const ist = new Date(now.getTime() + IST_OFFSET_MS);
-  const y = ist.getUTCFullYear();
-  const m = String(ist.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(ist.getUTCDate()).padStart(2, "0");
-  return `fu10_${enquiryId}_${y}-${m}-${d}`;
+/**
+ * Shared due rule for the Follow Up tab and the daily 10:00 IST job.
+ * Past-event rows are due (with quiet window) when [includePastEvent] is true.
+ * Approved pre-event confirm (today+2) is always included when due.
+ */
+export function isFollowUpDue(
+  data: Record<string, unknown>,
+  now: Date,
+  opts: FollowUpDueOptions = {},
+): boolean {
+  const includePastEvent = opts.includePastEvent !== false;
+  if (data.mergedInto) return false;
+
+  if (isPreEventConfirmDue(data, now)) return true;
+
+  const status = canonicalStatus(data.statusValue);
+  if (status !== "new" && status !== "in_talks") return false;
+  if (!isOutsideQuietWindow(data, now)) return false;
+
+  // Manual / callback reschedule: hidden until due; once due, ignore the 10-day window.
+  const manualDue = toDate(data.followUpDueAt);
+  if (manualDue && manualDue.getTime() > now.getTime()) return false;
+  const reason = str(data.followUpReason);
+  if (manualDue && (reason === "callback" || reason === "manual")) return true;
+
+  if (isPastEventFollowUp(data)) return includePastEvent;
+
+  const upcoming = earliestUpcomingFunctionDate(data, now);
+  if (!upcoming) return false;
+  const days = Math.round((istDayStart(upcoming).getTime() - istDayStart(now).getTime()) / DAY_MS);
+  return days >= 0 && days <= FOLLOW_UP_WINDOW_DAYS;
 }
 
-export function tenDayNotificationContent(
+/** Push copy for the pre-event confirm task. */
+export function preEventConfirmNotificationContent(
   enquiryId: string,
   data: Record<string, unknown>,
   eventDate: Date,
 ): { title: string; body: string; type: string; data: Record<string, string> } {
   const customer = str(data.customerName) ?? "Customer";
-  const typeLabel = eventTypeLabelOf(data);
   const dateLabel = new Intl.DateTimeFormat("en-IN", {
     timeZone: "Asia/Kolkata",
     day: "numeric",
@@ -395,8 +485,56 @@ export function tenDayNotificationContent(
     year: "numeric",
   }).format(eventDate);
   return {
-    title: "Event in 10 days",
-    body: truncate(`${customer} · ${typeLabel} · ${dateLabel}`, 500),
+    title: `Confirm with ${customer}`,
+    body: truncate(`Confirm timing & venue — event on ${dateLabel}`, 500),
+    type: "follow_up_due",
+    data: { type: "follow_up_due", enquiryId, reason: "pre_event_confirm" },
+  };
+}
+
+/** IST calendar days from today to the earliest upcoming function (null if none). */
+export function daysUntilFollowUpEvent(data: Record<string, unknown>, now: Date): number | null {
+  const upcoming = earliestUpcomingFunctionDate(data, now);
+  if (!upcoming) return null;
+  return Math.round((istDayStart(upcoming).getTime() - istDayStart(now).getTime()) / DAY_MS);
+}
+
+/** `fu_{enquiryId}_{yyyy-mm-dd}` in IST — one push per enquiry per day. */
+export function followUpNotificationId(enquiryId: string, now: Date): string {
+  const ist = new Date(now.getTime() + IST_OFFSET_MS);
+  const y = ist.getUTCFullYear();
+  const m = String(ist.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(ist.getUTCDate()).padStart(2, "0");
+  return `fu_${enquiryId}_${y}-${m}-${d}`;
+}
+
+export function followUpNotificationContent(
+  enquiryId: string,
+  data: Record<string, unknown>,
+  daysUntil: number,
+  eventDate?: Date,
+): { title: string; body: string; type: string; data: Record<string, string> } {
+  const customer = str(data.customerName) ?? "Customer";
+  const typeLabel = eventTypeLabelOf(data);
+  const dateLabel = eventDate
+    ? new Intl.DateTimeFormat("en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      }).format(eventDate)
+    : "";
+  const title =
+    daysUntil === 0
+      ? "Follow up: event today"
+      : daysUntil === 1
+        ? "Follow up: event tomorrow"
+        : `Follow up: event in ${daysUntil} days`;
+  const parts = [customer, typeLabel];
+  if (dateLabel) parts.push(dateLabel);
+  return {
+    title,
+    body: truncate(parts.join(" · "), 500),
     type: "follow_up_due",
     data: { type: "follow_up_due", enquiryId },
   };

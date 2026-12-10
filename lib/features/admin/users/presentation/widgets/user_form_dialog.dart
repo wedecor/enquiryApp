@@ -10,6 +10,7 @@ import '../../../../../shared/models/user_model.dart';
 import '../../../../../ui/components/glass_dialog.dart';
 import '../../domain/user_model.dart' as domain;
 import '../users_providers.dart';
+import 'deactivate_user_dialog.dart';
 
 /// Edit dialog for an existing team member. New people are added through
 /// the invite flow, so this dialog is edit-only. Saving calls the
@@ -206,6 +207,18 @@ class _UserFormDialogState extends ConsumerState<UserFormDialog> {
     if (changes.isEmpty) {
       Navigator.of(context).pop();
       return;
+    }
+
+    if (changes['isActive'] == false) {
+      final decision = await confirmDeactivateUser(
+        context,
+        ref,
+        widget.user,
+        confirmWhenNoneOpen: false,
+      );
+      if (decision == null || !mounted) return;
+      final reassign = decision.reassign;
+      if (reassign != null) changes['reassignTo'] = reassign.to;
     }
 
     setState(() => _saving = true);

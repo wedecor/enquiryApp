@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/logging/logger.dart';
 import '../../../core/utils/phone_normalizer.dart';
+import '../../reengagement/domain/occasion_reminder.dart' show IstDate;
 
 /// Contact basics of a customer, taken from their most recent enquiry.
 class CustomerSummary {
@@ -32,8 +33,10 @@ class CustomerEvent {
     required this.isOpen,
     this.eventDate,
     this.status,
+    this.assignedTo,
     this.assignedToName,
     this.assignedToMe = false,
+    this.assigneeActive = false,
     this.createdAt,
   });
 
@@ -47,11 +50,17 @@ class CustomerEvent {
   final String? status;
   final String statusLabel;
 
+  /// Assignee uid when set (for create-form pre-select).
+  final String? assignedTo;
+
   /// Assignee's display name, or null when unassigned.
   final String? assignedToName;
 
   /// True when the signed-in user is the assignee.
   final bool assignedToMe;
+
+  /// False when the assignee is missing or inactive.
+  final bool assigneeActive;
   final DateTime? createdAt;
 
   /// New, In Talks or Approved.
@@ -68,11 +77,44 @@ class CustomerEvent {
     eventDate: _date(map['eventDate']),
     status: _string(map['status']),
     statusLabel: _string(map['statusLabel']) ?? 'Unknown',
+    assignedTo: _string(map['assignedTo']),
     assignedToName: _string(map['assignedToName']),
     assignedToMe: map['assignedToMe'] == true,
+    assigneeActive: map['assigneeActive'] == true,
     createdAt: _date(map['createdAt']),
     isOpen: map['isOpen'] == true,
   );
+}
+
+/// Most recent event (list is newest-first) with an active assignee.
+CustomerEvent? priorActiveAssigneeEvent(Iterable<CustomerEvent> events) {
+  for (final event in events) {
+    final uid = event.assignedTo?.trim();
+    if (uid != null && uid.isNotEmpty && event.assigneeActive) return event;
+  }
+  return null;
+}
+
+/// Device-contact date on edit: the customer's next upcoming event (today or later,
+/// IST) across [thisEnquiryDate] and their other open enquiries; when none is
+/// upcoming, [thisEnquiryDate].
+DateTime? nextUpcomingContactDate({
+  required DateTime? thisEnquiryDate,
+  required Iterable<CustomerEvent> otherEvents,
+  required DateTime now,
+}) {
+  final todayStart = IstDate.todayStart(now);
+  DateTime? best;
+  void consider(DateTime? date) {
+    if (date == null || date.year <= 1971 || date.isBefore(todayStart)) return;
+    if (best == null || date.isBefore(best!)) best = date;
+  }
+
+  consider(thisEnquiryDate);
+  for (final event in otherEvents) {
+    if (event.isOpen) consider(event.eventDate);
+  }
+  return best ?? thisEnquiryDate;
 }
 
 /// Result of the `lookupCustomer` callable.

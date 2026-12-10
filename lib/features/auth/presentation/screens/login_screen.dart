@@ -6,8 +6,8 @@ import '../../../../core/services/firebase_auth_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../../../ui/components/brand_mark.dart';
-import '../../../../ui/primitives/primitives.dart';
 import '../../../../ui/components/gradient_pill_button.dart';
+import '../../../../ui/primitives/primitives.dart';
 import '../widgets/auth_backdrop.dart';
 
 /// Screen for user authentication

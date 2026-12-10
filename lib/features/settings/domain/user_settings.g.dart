@@ -8,23 +8,15 @@ part of 'user_settings.dart';
 
 _$UserSettingsImpl _$$UserSettingsImplFromJson(Map<String, dynamic> json) => _$UserSettingsImpl(
   theme: json['theme'] as String? ?? 'system',
-  language: json['language'] as String? ?? 'en',
-  timezone: json['timezone'] as String? ?? 'Asia/Kolkata',
   dashboard: json['dashboard'] == null
       ? const DashboardSettings()
       : DashboardSettings.fromJson(json['dashboard'] as Map<String, dynamic>),
-  notifications: json['notifications'] == null
-      ? const NotificationSettings()
-      : NotificationSettings.fromJson(json['notifications'] as Map<String, dynamic>),
   updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
 );
 
 Map<String, dynamic> _$$UserSettingsImplToJson(_$UserSettingsImpl instance) => <String, dynamic>{
   'theme': instance.theme,
-  'language': instance.language,
-  'timezone': instance.timezone,
   'dashboard': instance.dashboard,
-  'notifications': instance.notifications,
   'updatedAt': instance.updatedAt?.toIso8601String(),
 };
 
@@ -63,35 +55,3 @@ _$ColumnSettingsImpl _$$ColumnSettingsImplFromJson(Map<String, dynamic> json) =>
 
 Map<String, dynamic> _$$ColumnSettingsImplToJson(_$ColumnSettingsImpl instance) =>
     <String, dynamic>{'id': instance.id, 'visible': instance.visible, 'order': instance.order};
-
-_$NotificationSettingsImpl _$$NotificationSettingsImplFromJson(Map<String, dynamic> json) =>
-    _$NotificationSettingsImpl(
-      pushEnabled: json['pushEnabled'] as bool? ?? true,
-      emailEnabled: json['emailEnabled'] as bool? ?? false,
-      channels: json['channels'] == null
-          ? const NotificationChannels()
-          : NotificationChannels.fromJson(json['channels'] as Map<String, dynamic>),
-    );
-
-Map<String, dynamic> _$$NotificationSettingsImplToJson(_$NotificationSettingsImpl instance) =>
-    <String, dynamic>{
-      'pushEnabled': instance.pushEnabled,
-      'emailEnabled': instance.emailEnabled,
-      'channels': instance.channels,
-    };
-
-_$NotificationChannelsImpl _$$NotificationChannelsImplFromJson(Map<String, dynamic> json) =>
-    _$NotificationChannelsImpl(
-      assignment: json['assignment'] as bool? ?? true,
-      statusChange: json['statusChange'] as bool? ?? true,
-      payment: json['payment'] as bool? ?? true,
-      reminders: json['reminders'] as bool? ?? true,
-    );
-
-Map<String, dynamic> _$$NotificationChannelsImplToJson(_$NotificationChannelsImpl instance) =>
-    <String, dynamic>{
-      'assignment': instance.assignment,
-      'statusChange': instance.statusChange,
-      'payment': instance.payment,
-      'reminders': instance.reminders,
-    };

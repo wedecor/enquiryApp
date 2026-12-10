@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:we_decor_enquiries/core/services/audit_service.dart';
 import 'package:we_decor_enquiries/core/services/firestore_service.dart';
-import 'package:we_decor_enquiries/core/services/notification_service.dart' as notification_service;
 import 'package:we_decor_enquiries/features/enquiries/data/enquiry_repository.dart';
 import 'package:we_decor_enquiries/services/dropdown_lookup.dart';
 
@@ -14,8 +13,6 @@ class _MockFirebaseAuth extends Mock implements FirebaseAuth {}
 class _MockUser extends Mock implements User {}
 
 class _MockFirestoreService extends Mock implements FirestoreService {}
-
-class _MockNotificationService extends Mock implements notification_service.NotificationService {}
 
 class _MockDropdownLookup extends Mock implements DropdownLookup {}
 
@@ -123,7 +120,6 @@ void main() {
           mockFirestoreService,
           Future.value(mockLookup),
           auditService,
-          _MockNotificationService(),
         );
 
         await repo.updateStatus(

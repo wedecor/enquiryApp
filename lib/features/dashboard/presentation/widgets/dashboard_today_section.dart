@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/status_vocabulary.dart';
 import '../../../../core/services/firestore_service.dart';
 import '../../../enquiries/domain/event_functions.dart';
+import '../../../enquiries/filters/filters_controller.dart';
 import '../dashboard_providers.dart';
 import 'dashboard_enquiry_utils.dart';
 import 'dashboard_metric_tiles.dart';
@@ -36,7 +37,12 @@ class DashboardTodaySection extends ConsumerWidget {
       uid: userId,
       scopes: const [EnquiryScope.active, EnquiryScope.completed],
     );
-    final docs = enquiriesAsync.valueOrNull;
+    // Admins keep the all-enquiries listener; Mine filters in memory via assigneeId.
+    final mineUid = isAdmin ? ref.watch(enquiryFiltersProvider).assigneeId : null;
+    final docs = enquiriesAsync.valueOrNull?.where((doc) {
+      if (mineUid == null) return true;
+      return (doc.data() as Map<String, dynamic>)['assignedTo'] == mineUid;
+    }).toList();
     if (docs == null) {
       return DashboardMetricCluster(
         hero: const DashboardMetric(bucket: 'this_week', label: 'This week', value: null),
@@ -70,7 +76,7 @@ class DashboardTodaySection extends ConsumerWidget {
         final createdAt = (data['createdAt'] as Timestamp?)?.toDate();
         if (createdAt != null && now.difference(createdAt).inDays > 3) staleNew++;
       }
-      if (shouldShowReminder(data, now)) pendingReminders++;
+      if (isFollowUpDue(data, now)) pendingReminders++;
       if (eventDate == null || status?.category == StatusCategory.lost) continue;
       // Events are counted per function (a 4-function booking is 4 events).
       final functions = functionsOf(data);

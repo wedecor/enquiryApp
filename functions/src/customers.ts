@@ -35,9 +35,13 @@ type LookupCustomerEvent = {
   eventDate: string | null;
   status: CanonicalStatus | null;
   statusLabel: string;
+  /** Assignee uid when set (for form pre-select of prior handler). */
+  assignedTo: string | null;
   assignedToName: string | null;
   /** True when the caller is the assignee (lets staff open their own enquiries). */
   assignedToMe: boolean;
+  /** False when the assignee user is missing or inactive. */
+  assigneeActive: boolean;
   createdAt: string | null;
   isOpen: boolean;
 };
@@ -145,12 +149,15 @@ export async function handleLookupCustomer(
     )
   );
   const names = new Map<string, string>();
+  const activeByUid = new Map<string, boolean>();
   if (assigneeIds.length > 0) {
     try {
       const userSnaps = await db.getAll(...assigneeIds.map((uid) => db.collection("users").doc(uid)));
       for (const u of userSnaps) {
         const name = stringOrNull(u.get("name")) ?? stringOrNull(u.get("email"));
         if (u.exists && name) names.set(u.id, name);
+        const active = u.exists && (u.get("isActive") ?? u.get("active") ?? true) !== false;
+        activeByUid.set(u.id, active);
       }
     } catch (error: any) {
       logger.warn("lookupCustomer: could not resolve assignee names", { error: error?.message });
@@ -167,8 +174,10 @@ export async function handleLookupCustomer(
       eventDate: toDate(data.eventDate)?.toISOString() ?? null,
       status,
       statusLabel: status ? statusLabel(status) : stringOrNull(data.statusLabel) ?? "Unknown",
+      assignedTo,
       assignedToName: assignedTo ? names.get(assignedTo) ?? "a teammate" : null,
       assignedToMe: assignedTo === callerUid,
+      assigneeActive: assignedTo ? activeByUid.get(assignedTo) === true : false,
       createdAt: toDate(data.createdAt)?.toISOString() ?? null,
       isOpen: status !== null && OPEN_STATUSES.has(status),
     };

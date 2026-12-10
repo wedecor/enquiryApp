@@ -101,4 +101,63 @@ void main() {
       expect(result.openEvents, 0);
     });
   });
+
+  group('nextUpcomingContactDate', () {
+    // 10 Dec 2026, 20:00 IST.
+    final now = DateTime.utc(2026, 12, 10, 14, 30);
+    CustomerEvent event(DateTime? date, {bool open = true}) => CustomerEvent(
+      id: 'x',
+      eventType: 'Birthday',
+      statusLabel: open ? 'New' : 'Lost',
+      isOpen: open,
+      eventDate: date,
+    );
+
+    test('picks the earliest upcoming open event across enquiries', () {
+      expect(
+        nextUpcomingContactDate(
+          thisEnquiryDate: DateTime.utc(2027, 2, 1),
+          otherEvents: [event(DateTime.utc(2026, 12, 20)), event(DateTime.utc(2027, 1, 5))],
+          now: now,
+        ),
+        DateTime.utc(2026, 12, 20),
+      );
+    });
+
+    test('keeps this enquiry when it is the next one', () {
+      expect(
+        nextUpcomingContactDate(
+          thisEnquiryDate: DateTime.utc(2026, 12, 15),
+          otherEvents: [event(DateTime.utc(2027, 1, 5))],
+          now: now,
+        ),
+        DateTime.utc(2026, 12, 15),
+      );
+    });
+
+    test('ignores past and closed events', () {
+      expect(
+        nextUpcomingContactDate(
+          thisEnquiryDate: DateTime.utc(2027, 2, 1),
+          otherEvents: [
+            event(DateTime.utc(2026, 11, 1)),
+            event(DateTime.utc(2026, 12, 12), open: false),
+          ],
+          now: now,
+        ),
+        DateTime.utc(2027, 2, 1),
+      );
+    });
+
+    test('falls back to this enquiry date when nothing is upcoming', () {
+      expect(
+        nextUpcomingContactDate(
+          thisEnquiryDate: DateTime.utc(2026, 10, 1),
+          otherEvents: [event(DateTime.utc(2026, 9, 1))],
+          now: now,
+        ),
+        DateTime.utc(2026, 10, 1),
+      );
+    });
+  });
 }

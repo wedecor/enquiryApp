@@ -7,31 +7,40 @@ import { isActiveUserData } from "./auth";
 import {
   DEFAULT_FOLLOW_UP_CONFIG,
   FOLLOW_UP_EVENT_QUERY_DAYS,
-  FOLLOW_UP_LEAD_DAYS,
+  FOLLOW_UP_WINDOW_DAYS,
   FollowUpConfig,
   FollowUpUpdate,
   SYSTEM_FOLLOW_UPS,
+  PRE_EVENT_CONFIRM_MAX_DAYS,
+  PRE_EVENT_CONFIRM_MIN_DAYS,
+  daysUntilFollowUpEvent,
   earliestUpcomingFunctionDate,
+  followUpNotificationContent,
+  followUpNotificationId,
+  isFollowUpDue,
   isFollowUpEligible,
-  isTenDayFollowUpMatch,
+  isPreEventConfirmDue,
   nextAutoDueAt,
   nextIstSlot,
   parseFollowUpConfig,
   planFollowUpOnWrite,
+  preEventConfirmNotificationContent,
   reminderRecipients,
   scheduleUpdate,
-  tenDayNotificationContent,
-  tenDayNotificationId,
 } from "./followUpsLogic";
 import { IST_TIME_ZONE, istDayStart } from "./istTime";
 import { rawStatusValuesFor } from "./statusVocabulary";
 
 /**
- * Follow-ups (Nov 2026).
- * - Old scheduled due/overdue pipeline: opt-in via app_config/notifications.followUpsEnabled === true
- *   (default OFF). When off, onEnquiryWrittenFollowUp schedules nothing and backfill is skipped.
- * - Daily job `followUpReminders` at 10:00 IST: In Talks enquiries whose first upcoming
- *   function is exactly FOLLOW_UP_LEAD_DAYS after today → one in-app notification.
+ * Follow-ups (Dec 2026).
+ * - Old scheduled due/overdue pipeline: opt-in via server-only
+ *   `app_config/notifications.scheduledFollowUpsEnabled === true` (default OFF).
+ *   When off, onEnquiryWrittenFollowUp schedules nothing and backfill is skipped.
+ * - Settings toggle `followUpsEnabled` (absent = on) gates the daily job only.
+ * - Daily job `followUpReminders` at 10:00 IST: New / In Talks enquiries whose
+ *   first upcoming function is today .. today+FOLLOW_UP_WINDOW_DAYS (and not
+ *   contacted in the last 48h) → one in-app notification. Past-event rows are
+ *   listed in the app but not pushed here.
  */
 
 const CONFIG_TTL_MS = 5 * 60 * 1000;
@@ -71,7 +80,7 @@ function applyUpdate(
   ref: FirebaseFirestore.DocumentReference,
   update: FollowUpUpdate,
 ): void {
-  tx.update(ref, update.fields);
+  tx.update(ref, { ...update.fields, updatedAt: FieldValue.serverTimestamp() });
   if (update.history) tx.set(ref.collection("history").doc(), historyDoc(update.history));
 }
 
@@ -158,18 +167,38 @@ export type ReminderRunStats = {
   sent: number;
   summarised: number;
   skipped: number;
+  preEvent: number;
+};
+
+type ReminderMatch = {
+  id: string;
+  data: Record<string, unknown>;
+  eventDate: Date;
+  daysUntil: number;
+  preEvent: boolean;
 };
 
 /**
- * Daily 10:00 IST job: notify for In Talks enquiries whose first upcoming function
- * is exactly FOLLOW_UP_LEAD_DAYS after today. Idempotent via fu10_* notification ids.
+ * Daily 10:00 IST job: notify for New / In Talks enquiries whose first upcoming
+ * function is today .. today+FOLLOW_UP_WINDOW_DAYS and outside the 48h quiet
+ * window, plus Approved pre-event confirm (today+2). Excludes past-event rows.
+ * Idempotent via fu_* / pec_* notification ids.
  */
 export async function runFollowUpReminders(
   db: FirebaseFirestore.Firestore,
   now: Date = new Date(),
-  _configOverride?: FollowUpConfig,
+  configOverride?: FollowUpConfig,
 ): Promise<ReminderRunStats> {
-  const stats: ReminderRunStats = { candidates: 0, matched: 0, sent: 0, summarised: 0, skipped: 0 };
+  const stats: ReminderRunStats = {
+    candidates: 0,
+    matched: 0,
+    sent: 0,
+    summarised: 0,
+    skipped: 0,
+    preEvent: 0,
+  };
+  const config = configOverride ?? (await loadFollowUpConfig(db));
+  if (!config.dailyRemindersEnabled) return stats;
 
   const usersSnap = await db.collection("users").get();
   const activeIds = new Set(usersSnap.docs.filter((d) => isActiveUserData(d.data())).map((d) => d.id));
@@ -179,34 +208,84 @@ export async function runFollowUpReminders(
 
   const todayStart = istDayStart(now);
   const windowEnd = new Date(todayStart.getTime() + FOLLOW_UP_EVENT_QUERY_DAYS * 24 * 60 * 60 * 1000);
-  const rawValues = rawStatusValuesFor("in_talks");
+  const dayMs = 24 * 60 * 60 * 1000;
+  const preEventDayStart = new Date(todayStart.getTime() + PRE_EVENT_CONFIRM_MIN_DAYS * dayMs);
+  const preEventDayEnd = new Date(
+    todayStart.getTime() + PRE_EVENT_CONFIRM_MAX_DAYS * dayMs + dayMs - 1,
+  );
+  const pipelineValues = [...rawStatusValuesFor("new"), ...rawStatusValuesFor("in_talks")];
+  const approvedValues = rawStatusValuesFor("approved");
 
-  const matches: { id: string; data: Record<string, unknown>; eventDate: Date }[] = [];
-  let last: FirebaseFirestore.QueryDocumentSnapshot | undefined;
-  while (true) {
-    let query = db
-      .collection("enquiries")
-      .where("statusValue", "in", rawValues)
-      .where("eventDate", ">=", Timestamp.fromDate(todayStart))
-      .where("eventDate", "<=", Timestamp.fromDate(windowEnd))
-      .orderBy("eventDate", "asc")
-      .limit(QUERY_LIMIT);
-    if (last) query = query.startAfter(last);
-    const page = await query.get();
-    stats.candidates += page.size;
-    for (const doc of page.docs) {
-      const data = doc.data() as Record<string, unknown>;
-      if (!isTenDayFollowUpMatch(data, now)) continue;
-      const eventDate = earliestUpcomingFunctionDate(data, now);
-      if (!eventDate) continue;
-      matches.push({ id: doc.id, data, eventDate });
+  const matches: ReminderMatch[] = [];
+
+  const collectPipeline = async () => {
+    let last: FirebaseFirestore.QueryDocumentSnapshot | undefined;
+    while (true) {
+      let query = db
+        .collection("enquiries")
+        .where("statusValue", "in", pipelineValues)
+        .where("eventDate", ">=", Timestamp.fromDate(todayStart))
+        .where("eventDate", "<=", Timestamp.fromDate(windowEnd))
+        .orderBy("eventDate", "asc")
+        .limit(QUERY_LIMIT);
+      if (last) query = query.startAfter(last);
+      const page = await query.get();
+      stats.candidates += page.size;
+      for (const doc of page.docs) {
+        const data = doc.data() as Record<string, unknown>;
+        if (isPreEventConfirmDue(data, now)) continue; // handled in approved pass
+        if (!isFollowUpDue(data, now, { includePastEvent: false })) continue;
+        const eventDate = earliestUpcomingFunctionDate(data, now);
+        const daysUntil = daysUntilFollowUpEvent(data, now);
+        if (!eventDate || daysUntil == null) continue;
+        matches.push({ id: doc.id, data, eventDate, daysUntil, preEvent: false });
+      }
+      if (page.size < QUERY_LIMIT) break;
+      last = page.docs[page.docs.length - 1];
     }
-    if (page.size < QUERY_LIMIT) break;
-    last = page.docs[page.docs.length - 1];
-  }
+  };
+
+  const collectPreEvent = async () => {
+    // eventDate is last function; widen so multi-day bookings whose first
+    // function is today+2 are still found, then filter in isPreEventConfirmDue.
+    const queryEnd = new Date(preEventDayEnd.getTime() + 31 * dayMs);
+    let last: FirebaseFirestore.QueryDocumentSnapshot | undefined;
+    while (true) {
+      let query = db
+        .collection("enquiries")
+        .where("statusValue", "in", approvedValues)
+        .where("eventDate", ">=", Timestamp.fromDate(preEventDayStart))
+        .where("eventDate", "<=", Timestamp.fromDate(queryEnd))
+        .orderBy("eventDate", "asc")
+        .limit(QUERY_LIMIT);
+      if (last) query = query.startAfter(last);
+      const page = await query.get();
+      stats.candidates += page.size;
+      for (const doc of page.docs) {
+        const data = doc.data() as Record<string, unknown>;
+        if (data.preEventConfirmNotifiedAt) continue;
+        if (!isPreEventConfirmDue(data, now)) continue;
+        const eventDate = earliestUpcomingFunctionDate(data, now);
+        if (!eventDate) continue;
+        const daysUntil = daysUntilFollowUpEvent(data, now) ?? PRE_EVENT_CONFIRM_MAX_DAYS;
+        matches.push({
+          id: doc.id,
+          data,
+          eventDate,
+          daysUntil,
+          preEvent: true,
+        });
+      }
+      if (page.size < QUERY_LIMIT) break;
+      last = page.docs[page.docs.length - 1];
+    }
+  };
+
+  await collectPipeline();
+  await collectPreEvent();
   stats.matched = matches.length;
 
-  const byRecipient = new Map<string, typeof matches>();
+  const byRecipient = new Map<string, ReminderMatch[]>();
   for (const m of matches) {
     for (const uid of reminderRecipients(m.data, activeIds, adminIds)) {
       const list = byRecipient.get(uid) ?? [];
@@ -215,12 +294,15 @@ export async function runFollowUpReminders(
     }
   }
 
+  const stampedPreEvent = new Set<string>();
   for (const [uid, list] of byRecipient) {
     const individual = list.slice(0, MAX_INDIVIDUAL);
     const overflow = list.length - individual.length;
     for (const m of individual) {
-      const id = tenDayNotificationId(m.id, now);
-      const content = tenDayNotificationContent(m.id, m.data, m.eventDate);
+      const id = m.preEvent ? `pec_${m.id}` : followUpNotificationId(m.id, now);
+      const content = m.preEvent
+        ? preEventConfirmNotificationContent(m.id, m.data, m.eventDate)
+        : followUpNotificationContent(m.id, m.data, m.daysUntil, m.eventDate);
       try {
         await db.collection("users").doc(uid).collection("notifications").doc(id).create({
           title: content.title,
@@ -234,21 +316,36 @@ export async function runFollowUpReminders(
           expireAt: notificationExpireAt(now),
         });
         stats.sent += 1;
+        if (m.preEvent && !stampedPreEvent.has(m.id)) {
+          stampedPreEvent.add(m.id);
+          stats.preEvent += 1;
+          try {
+            await db.collection("enquiries").doc(m.id).update({
+              preEventConfirmNotifiedAt: FieldValue.serverTimestamp(),
+              updatedAt: FieldValue.serverTimestamp(),
+            });
+          } catch (error: any) {
+            logger.warn("followUps: pre-event stamp failed", {
+              enquiryId: m.id,
+              error: error?.message,
+            });
+          }
+        }
       } catch (error: any) {
         if (error?.code === 6) {
           stats.skipped += 1; // already exists
         } else {
-          logger.warn("followUps: ten-day notify failed", { uid, enquiryId: m.id, error: error?.message });
+          logger.warn("followUps: daily notify failed", { uid, enquiryId: m.id, error: error?.message });
           stats.skipped += 1;
         }
       }
     }
     if (overflow > 0) {
-      const sumId = `fu10sum_${tenDayNotificationId("x", now).slice(5)}_${uid.slice(0, 8)}`;
+      const sumId = `fusum_${followUpNotificationId("x", now).slice(3)}_${uid.slice(0, 8)}`;
       try {
         await db.collection("users").doc(uid).collection("notifications").doc(sumId).create({
-          title: `${overflow} more events in 10 days`,
-          body: `${overflow} more In Talks events are ${FOLLOW_UP_LEAD_DAYS} days away`,
+          title: `${overflow} more follow-ups due`,
+          body: `${overflow} more New / In Talks events need a follow-up within ${FOLLOW_UP_WINDOW_DAYS} days`,
           type: "follow_up_due",
           data: { type: "follow_up_due", count: String(overflow) },
           read: false,
@@ -259,7 +356,7 @@ export async function runFollowUpReminders(
         stats.summarised += 1;
       } catch (error: any) {
         if (error?.code !== 6) {
-          logger.warn("followUps: ten-day summary failed", { uid, error: error?.message });
+          logger.warn("followUps: daily summary failed", { uid, error: error?.message });
         }
       }
     }
@@ -268,11 +365,11 @@ export async function runFollowUpReminders(
   return stats;
 }
 
-/** Daily at 10:00 Asia/Kolkata — replaces the former every-15-minutes schedule. */
+/** Daily at 10:00 Asia/Kolkata. */
 export const followUpReminders = onSchedule(
   { schedule: "0 10 * * *", timeZone: IST_TIME_ZONE, retryCount: 1, timeoutSeconds: 300 },
   async () => {
     const stats = await runFollowUpReminders(getFirestore());
-    logger.info("Follow-up 10-day reminders run", stats);
+    logger.info("Follow-up daily reminders run", stats);
   },
 );

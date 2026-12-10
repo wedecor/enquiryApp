@@ -114,7 +114,10 @@ export async function flagPastEventOpenEnquiries(
         );
         const existing = recipientRefs.length > 0 ? await tx.getAll(...recipientRefs) : [];
 
-        tx.update(doc.ref, { pastEventReviewAt: FieldValue.serverTimestamp() });
+        tx.update(doc.ref, {
+          pastEventReviewAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
         tx.set(doc.ref.collection("history").doc(), {
           field_changed: "pastEventReview",
           old_value: statusLabel(status),

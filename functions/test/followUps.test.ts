@@ -1,11 +1,15 @@
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Timestamp } from "firebase-admin/firestore";
 import {
   DEFAULT_FOLLOW_UP_CONFIG,
-  FOLLOW_UP_LEAD_DAYS,
+  FOLLOW_UP_WINDOW_DAYS,
+  FOLLOW_UP_QUIET_HOURS,
   FollowUpConfig,
-  isTenDayFollowUpMatch,
+  followUpNotificationId,
+  isFollowUpDue,
   nextAutoDueAt,
   nextIstSlot,
   parseFollowUpConfig,
@@ -13,7 +17,6 @@ import {
   reminderNotificationId,
   reminderRecipients,
   reminderStageDue,
-  tenDayNotificationId,
 } from "../src/followUpsLogic";
 import { applyFollowUpOnWrite, runFollowUpReminders } from "../src/followUps";
 import { clearEmulator, hasEmulator, inbox, seedUsers, testDb } from "./helpers";
@@ -35,21 +38,47 @@ function enquiry(over: Record<string, unknown> = {}): Record<string, unknown> {
   };
 }
 
+function hydrateFixtureData(raw: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...raw };
+  for (const key of ["eventDate", "lastContactAt", "lastReminderSentAt", "followUpDueAt", "pastEventReviewAt", "createdAt", "approvedAt"]) {
+    if (typeof out[key] === "string") out[key] = new Date(out[key] as string);
+  }
+  if (Array.isArray(out.functions)) {
+    out.functions = (out.functions as Record<string, unknown>[]).map((f) => ({
+      ...f,
+      date: typeof f.date === "string" ? new Date(f.date) : f.date,
+    }));
+  }
+  return out;
+}
+
 describe("follow-up config (pure)", () => {
-  it("defaults: scheduled pipeline OFF; FOLLOW_UP_LEAD_DAYS is 10 (matches Dart kFollowUpLeadDays)", () => {
-    assert.equal(FOLLOW_UP_LEAD_DAYS, 10);
+  it("defaults: old pipeline OFF; daily reminders ON; window 10 / quiet 48", () => {
+    assert.equal(FOLLOW_UP_WINDOW_DAYS, 10);
+    assert.equal(FOLLOW_UP_QUIET_HOURS, 48);
     assert.deepEqual(parseFollowUpConfig(undefined), DEFAULT_FOLLOW_UP_CONFIG);
     assert.equal(DEFAULT_FOLLOW_UP_CONFIG.enabled, false);
+    assert.equal(DEFAULT_FOLLOW_UP_CONFIG.dailyRemindersEnabled, true);
   });
-  it("enabled only when followUpsEnabled === true", () => {
+
+  it("scheduledFollowUpsEnabled absent/false → old pipeline off; true → on", () => {
     assert.equal(parseFollowUpConfig({}).enabled, false);
-    assert.equal(parseFollowUpConfig({ followUpsEnabled: false }).enabled, false);
-    assert.equal(parseFollowUpConfig({ followUpsEnabled: true }).enabled, true);
+    assert.equal(parseFollowUpConfig({ scheduledFollowUpsEnabled: false }).enabled, false);
+    assert.equal(parseFollowUpConfig({ scheduledFollowUpsEnabled: true }).enabled, true);
+    // Legacy followUpsEnabled must NOT turn the old pipeline on.
+    assert.equal(parseFollowUpConfig({ followUpsEnabled: true }).enabled, false);
   });
+
+  it("followUpsEnabled absent/true → daily on; false → off", () => {
+    assert.equal(parseFollowUpConfig({}).dailyRemindersEnabled, true);
+    assert.equal(parseFollowUpConfig({ followUpsEnabled: true }).dailyRemindersEnabled, true);
+    assert.equal(parseFollowUpConfig({ followUpsEnabled: false }).dailyRemindersEnabled, false);
+  });
+
   it("reads admin overrides and ignores out-of-range or terminal values", () => {
     const c = parseFollowUpConfig({
       reminderDaysDefault: 5,
-      followUpsEnabled: true,
+      scheduledFollowUpsEnabled: true,
       followUpDueHourIst: 99,
       followUpEligibleStatuses: ["in_talks", "completed", "not_interested"],
     });
@@ -60,47 +89,25 @@ describe("follow-up config (pure)", () => {
   });
 });
 
-describe("isTenDayFollowUpMatch (pure)", () => {
-  const now = ist("2026-11-07T12:00");
+describe("isFollowUpDue (pure + shared fixture)", () => {
+  const fixture = JSON.parse(
+    readFileSync(join(process.cwd(), "test", "fixtures", "follow_up_cases.json"), "utf8"),
+  ) as {
+    now: string;
+    cases: { id: string; expectDue: boolean; expectPush: boolean; data: Record<string, unknown> }[];
+  };
+  const now = new Date(fixture.now);
 
-  it("In Talks at exactly +10 → true; +9 / +11 / past → false", () => {
-    assert.equal(isTenDayFollowUpMatch(enquiry({ statusValue: "in_talks", eventDate: ist("2026-11-17T00:00") }), now), true);
-    assert.equal(isTenDayFollowUpMatch(enquiry({ statusValue: "in_talks", eventDate: ist("2026-11-16T00:00") }), now), false);
-    assert.equal(isTenDayFollowUpMatch(enquiry({ statusValue: "in_talks", eventDate: ist("2026-11-18T00:00") }), now), false);
-    assert.equal(isTenDayFollowUpMatch(enquiry({ statusValue: "in_talks", eventDate: ist("2026-11-01T00:00") }), now), false);
-  });
-
-  it("New / Approved / lost → false even at +10", () => {
-    const day = ist("2026-11-17T00:00");
-    for (const status of ["new", "approved", "completed", "not_interested", "closed_lost", "cancelled"]) {
-      assert.equal(isTenDayFollowUpMatch(enquiry({ statusValue: status, eventDate: day }), now), false, status);
-    }
-  });
-
-  it("legacy In Talks aliases count; merged skipped", () => {
-    const day = ist("2026-11-17T00:00");
-    assert.equal(isTenDayFollowUpMatch(enquiry({ statusValue: "quote_sent", eventDate: day }), now), true);
-    assert.equal(isTenDayFollowUpMatch(enquiry({ statusValue: "contacted", eventDate: day }), now), true);
-    assert.equal(
-      isTenDayFollowUpMatch(enquiry({ statusValue: "in_talks", eventDate: day, mergedInto: "x" }), now),
-      false,
-    );
-  });
-
-  it("multi-function uses the first upcoming function", () => {
-    const data = enquiry({
-      statusValue: "in_talks",
-      eventDate: ist("2026-11-30T00:00"),
-      functions: [
-        { id: "a", eventType: "haldi", date: ist("2026-11-17T00:00") },
-        { id: "b", eventType: "wedding", date: ist("2026-11-30T00:00") },
-      ],
+  for (const c of fixture.cases) {
+    it(`${c.id}: tab=${c.expectDue} push=${c.expectPush}`, () => {
+      const data = hydrateFixtureData(c.data);
+      assert.equal(isFollowUpDue(data, now, { includePastEvent: true }), c.expectDue, "tab");
+      assert.equal(isFollowUpDue(data, now, { includePastEvent: false }), c.expectPush, "push");
     });
-    assert.equal(isTenDayFollowUpMatch(data, now), true);
-  });
+  }
 
-  it("deterministic id is fu10_{id}_{yyyy-mm-dd IST}", () => {
-    assert.equal(tenDayNotificationId("e1", now), "fu10_e1_2026-11-07");
+  it("deterministic id is fu_{id}_{yyyy-mm-dd IST}", () => {
+    assert.equal(followUpNotificationId("e1", now), "fu_e1_2026-11-07");
   });
 });
 
@@ -122,7 +129,7 @@ describe("due-time calculation when enabled (pure)", () => {
 describe("planFollowUpOnWrite (pure)", () => {
   const now = ist("2026-11-04T08:05");
 
-  it("follow-ups disabled → trigger plans nothing", () => {
+  it("old pipeline disabled → trigger plans nothing", () => {
     assert.equal(planFollowUpOnWrite(null, enquiry(), { ...cfg, enabled: false }, now), null);
     assert.equal(planFollowUpOnWrite(null, enquiry(), DEFAULT_FOLLOW_UP_CONFIG, now), null);
   });
@@ -151,16 +158,17 @@ describe("reminder stages when enabled (pure)", () => {
   it("ids carry the sequence", () => {
     assert.notEqual(reminderNotificationId("e", base, "due"), reminderNotificationId("e", { ...base, followUpSeq: 4 }, "due"));
   });
-  it("recipients: active assignee, else all active admins", () => {
+  it("recipients: active assignee, else all active admins (reads assignedTo at send time)", () => {
     assert.deepEqual(reminderRecipients(base, new Set(["staff1"]), ["admin1"]), ["staff1"]);
+    assert.deepEqual(reminderRecipients({ ...base, assignedTo: "staff2" }, new Set(["staff2"]), ["admin1"]), ["staff2"]);
     assert.deepEqual(reminderRecipients({ ...base, assignedTo: null }, new Set(), ["admin1", "admin2"]), ["admin1", "admin2"]);
   });
 });
 
-describe("ten-day follow-up reminders (emulator)", { skip: !hasEmulator }, () => {
+describe("daily follow-up reminders (emulator)", { skip: !hasEmulator }, () => {
   const db = hasEmulator ? testDb() : (null as unknown as FirebaseFirestore.Firestore);
   const now = ist("2026-11-07T10:00");
-  const eventAt10 = ist("2026-11-17T00:00");
+  const eventAt5 = ist("2026-11-12T00:00");
   const ref = (id: string) => db.collection("enquiries").doc(id);
   const followUpInbox = async (uid: string) =>
     (await inbox(db, uid)).filter((n) => String(n.type).startsWith("follow_up"));
@@ -170,9 +178,9 @@ describe("ten-day follow-up reminders (emulator)", { skip: !hasEmulator }, () =>
     await seedUsers(db);
   });
 
-  it("creates one fu10_* notification for In Talks at +10; idempotent on retry", async () => {
+  it("creates one fu_* notification for In Talks in window; idempotent on retry", async () => {
     await ref("e1").set(
-      enquiry({ statusValue: "in_talks", eventDate: eventAt10, customerName: "Asha" }),
+      enquiry({ statusValue: "in_talks", eventDate: eventAt5, customerName: "Asha" }),
       { merge: false },
     );
     const first = await runFollowUpReminders(db, now);
@@ -182,16 +190,64 @@ describe("ten-day follow-up reminders (emulator)", { skip: !hasEmulator }, () =>
     assert.ok(second.skipped >= 1 || second.sent === 0);
     const items = await followUpInbox("staff1");
     assert.equal(items.length, 1);
-    assert.equal(items[0].id, "fu10_e1_2026-11-07");
-    assert.equal(items[0].title, "Event in 10 days");
+    assert.equal(items[0].id, "fu_e1_2026-11-07");
+    assert.equal(items[0].title, "Follow up: event in 5 days");
     assert.match(String(items[0].body), /Asha/);
     assert.equal(items[0].data?.enquiryId, "e1");
     assert.equal((await followUpInbox("admin1")).length, 0, "assignee only");
   });
 
+  it("includes New status aliases", async () => {
+    await ref("e1").set(
+      enquiry({ statusValue: "enquired", eventDate: eventAt5, customerName: "NewLead" }),
+      { merge: false },
+    );
+    const stats = await runFollowUpReminders(db, now);
+    assert.equal(stats.matched, 1);
+    assert.equal(stats.sent, 1);
+  });
+
+  it("skips when contacted within 48h", async () => {
+    await ref("e1").set(
+      enquiry({
+        statusValue: "in_talks",
+        eventDate: eventAt5,
+        lastContactAt: Timestamp.fromDate(ist("2026-11-05T13:00")),
+      }),
+      { merge: false },
+    );
+    const stats = await runFollowUpReminders(db, now);
+    assert.equal(stats.matched, 0);
+  });
+
+  it("does not push past-event rows", async () => {
+    await ref("e1").set(
+      enquiry({
+        statusValue: "in_talks",
+        eventDate: ist("2026-11-01T00:00"),
+        pastEventReviewAt: Timestamp.fromDate(ist("2026-11-02T10:00")),
+        followUpReason: "past_event",
+      }),
+      { merge: false },
+    );
+    const stats = await runFollowUpReminders(db, now);
+    assert.equal(stats.matched, 0);
+  });
+
+  it("followUpsEnabled false → no pushes", async () => {
+    await ref("e1").set(
+      enquiry({ statusValue: "in_talks", eventDate: eventAt5 }),
+      { merge: false },
+    );
+    const off = { ...DEFAULT_FOLLOW_UP_CONFIG, dailyRemindersEnabled: false };
+    const stats = await runFollowUpReminders(db, now, off);
+    assert.equal(stats.matched, 0);
+    assert.equal(stats.sent, 0);
+  });
+
   it("unassigned → every active admin", async () => {
     await ref("e1").set(
-      enquiry({ statusValue: "in_talks", eventDate: eventAt10, assignedTo: null }),
+      enquiry({ statusValue: "in_talks", eventDate: eventAt5, assignedTo: null }),
       { merge: false },
     );
     await runFollowUpReminders(db, now);
@@ -203,7 +259,7 @@ describe("ten-day follow-up reminders (emulator)", { skip: !hasEmulator }, () =>
   it("over 5 matches → 5 individual + 1 summary", async () => {
     for (let i = 0; i < 7; i++) {
       await ref(`e${i}`).set(
-        enquiry({ statusValue: "in_talks", eventDate: eventAt10, customerName: `C${i}` }),
+        enquiry({ statusValue: "in_talks", eventDate: eventAt5, customerName: `C${i}` }),
         { merge: false },
       );
     }
@@ -212,12 +268,12 @@ describe("ten-day follow-up reminders (emulator)", { skip: !hasEmulator }, () =>
     assert.equal(stats.sent, 5);
     assert.equal(stats.summarised, 1);
     const items = await inbox(db, "staff1");
-    assert.equal(items.filter((n) => String(n.id).startsWith("fu10_e")).length, 5);
-    const summary = items.find((n) => String(n.title).includes("more events in 10 days"));
+    assert.equal(items.filter((n) => String(n.id).startsWith("fu_e")).length, 5);
+    const summary = items.find((n) => String(n.title).includes("more follow-ups due"));
     assert.ok(summary);
   });
 
-  it("follow-ups disabled config does not schedule on write", async () => {
+  it("old pipeline disabled config does not schedule on write", async () => {
     const before = null;
     await ref("e1").set(enquiry(), { merge: false });
     const update = await applyFollowUpOnWrite(db, "e1", before, DEFAULT_FOLLOW_UP_CONFIG, now);
@@ -226,9 +282,9 @@ describe("ten-day follow-up reminders (emulator)", { skip: !hasEmulator }, () =>
     assert.equal(doc.followUpDueAt, undefined);
   });
 
-  it("+9 day events are not matched", async () => {
+  it("+11 day events are not matched", async () => {
     await ref("e1").set(
-      enquiry({ statusValue: "in_talks", eventDate: ist("2026-11-16T00:00") }),
+      enquiry({ statusValue: "in_talks", eventDate: ist("2026-11-18T00:00") }),
       { merge: false },
     );
     const stats = await runFollowUpReminders(db, now);
@@ -237,7 +293,6 @@ describe("ten-day follow-up reminders (emulator)", { skip: !hasEmulator }, () =>
   });
 });
 
-// Keep a light smoke of cadence math (enabled path) so nextAutoDueAt stays covered.
 describe("cadence smoke (pure)", () => {
   it("marked done: next follow-up 3 days later at 10:00 IST", () => {
     const r = nextAutoDueAt(

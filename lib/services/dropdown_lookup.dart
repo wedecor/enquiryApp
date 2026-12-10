@@ -63,8 +63,13 @@ class DropdownLookup {
 
   String labelForEventType(String value) => eventTypeMap[value] ?? DropdownLookup.titleCase(value);
 
-  String labelForPaymentStatus(String value) =>
-      paymentStatusMap[value] ?? DropdownLookup.titleCase(value);
+  String labelForPaymentStatus(String value) {
+    // Legacy `overdue` docs display as Pending (D18).
+    if (value.trim().toLowerCase() == 'overdue') {
+      return paymentStatusMap['pending'] ?? 'Pending';
+    }
+    return paymentStatusMap[value] ?? DropdownLookup.titleCase(value);
+  }
 
   String labelForPriority(String value) => priorityMap[value] ?? DropdownLookup.titleCase(value);
 

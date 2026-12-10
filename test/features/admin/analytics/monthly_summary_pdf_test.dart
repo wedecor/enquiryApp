@@ -29,7 +29,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   final now = DateTime.utc(2026, 11, 15, 9);
-  final oct = const SummaryMonth(2026, 10);
+  const oct = SummaryMonth(2026, 10);
   const company = AppGeneralConfig(companyName: 'WeDecor Events');
 
   test('normal month PDF is non-empty and at most two pages', () async {

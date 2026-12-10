@@ -2,12 +2,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/status_vocabulary.dart';
+import '../../../core/logging/logger.dart';
 import '../../../core/providers/audit_provider.dart';
-import '../../../core/providers/notification_provider.dart';
 import '../../../core/services/audit_service.dart';
 import '../../../core/services/enquiry_financials.dart';
 import '../../../core/services/firestore_service.dart';
-import '../../../core/services/notification_service.dart' as notification_service;
 import '../../../services/dropdown_lookup.dart';
 import '../domain/booking_amounts.dart';
 import '../domain/enquiry_lifecycle.dart';
@@ -18,12 +17,7 @@ import 'pagination_state.dart';
 final enquiryRepositoryProvider = Provider<EnquiryRepository>((ref) {
   final firestoreService = ref.watch(firestoreServiceProvider);
   final dropdownLookupFuture = ref.watch(dropdownLookupProvider.future);
-  return EnquiryRepository(
-    firestoreService,
-    dropdownLookupFuture,
-    ref.watch(auditServiceProvider),
-    ref.watch(notificationServiceProvider),
-  );
+  return EnquiryRepository(firestoreService, dropdownLookupFuture, ref.watch(auditServiceProvider));
 });
 
 /// Repository for enquiry data operations
@@ -31,14 +25,8 @@ class EnquiryRepository {
   final FirestoreService _firestoreService;
   final Future<DropdownLookup> _dropdownLookupFuture;
   final AuditService _auditService;
-  final notification_service.NotificationService _notificationService;
 
-  EnquiryRepository(
-    this._firestoreService,
-    this._dropdownLookupFuture,
-    this._auditService,
-    this._notificationService,
-  );
+  EnquiryRepository(this._firestoreService, this._dropdownLookupFuture, this._auditService);
 
   CollectionReference<Map<String, dynamic>> get _enquiries => _firestoreService.enquiriesCollection;
 
@@ -256,10 +244,54 @@ class EnquiryRepository {
     });
   }
 
+  /// Moves every enquiry in [ids] to [nextStatus] through [updateStatus] (same
+  /// stage fields, history and rules as a single change), [chunkSize] at a
+  /// time. Returns the ids that failed; the rest are done.
+  Future<List<String>> updateStatusForMany({
+    required List<String> ids,
+    required String nextStatus,
+    required String userId,
+    LostReasonChoice? lostReason,
+    int chunkSize = bulkStatusChunkSize,
+  }) {
+    return runInChunks(
+      ids,
+      chunkSize: chunkSize,
+      (id) => updateStatus(id: id, nextStatus: nextStatus, userId: userId, lostReason: lostReason),
+    );
+  }
+
   /// Create enquiry via [FirestoreService] (single write path + search indexes).
   Future<String> createEnquiry(Map<String, dynamic> data) {
     return _firestoreService.createEnquiryFromData(data);
   }
+}
+
+/// Status changes run in parallel per chunk in [EnquiryRepository.updateStatusForMany].
+const int bulkStatusChunkSize = 10;
+
+/// Runs [action] for every id, [chunkSize] in parallel at a time, and returns
+/// the ids whose action threw.
+Future<List<String>> runInChunks(
+  List<String> ids,
+  Future<void> Function(String id) action, {
+  int chunkSize = bulkStatusChunkSize,
+}) async {
+  final failed = <String>[];
+  for (var start = 0; start < ids.length; start += chunkSize) {
+    final chunk = ids.sublist(start, (start + chunkSize).clamp(0, ids.length));
+    await Future.wait(
+      chunk.map((id) async {
+        try {
+          await action(id);
+        } catch (e) {
+          Log.w('bulk_status_change_failed', data: {'enquiryId': id, 'error': e.toString()});
+          failed.add(id);
+        }
+      }),
+    );
+  }
+  return failed;
 }
 
 /// Thrown by [EnquiryRepository.updateStatus] when approving an enquiry whose
