@@ -46,8 +46,11 @@ export const FOLLOW_UP_EVENT_QUERY_DAYS = 41;
 
 export type FollowUpReason = "auto" | "callback" | "manual" | "past_event" | "pre_event_confirm";
 
-/** Days before first function when the pre-event confirm task is due. */
-export const PRE_EVENT_CONFIRM_DAYS = 2;
+/** Inclusive IST day window before first function for pre-event confirm (1..2). */
+export const PRE_EVENT_CONFIRM_MIN_DAYS = 1;
+export const PRE_EVENT_CONFIRM_MAX_DAYS = 2;
+/** @deprecated Use PRE_EVENT_CONFIRM_MAX_DAYS. */
+export const PRE_EVENT_CONFIRM_DAYS = PRE_EVENT_CONFIRM_MAX_DAYS;
 export type ReminderStage = "due" | "overdue";
 
 export type FollowUpConfig = {
@@ -413,8 +416,9 @@ export type FollowUpDueOptions = {
 };
 
 /**
- * Approved booking due for a "Confirm timing & venue" call two IST days before
- * the first function. Skipped when approved less than 2 days before the event.
+ * Approved booking due for a "Confirm timing & venue" call when the first
+ * function is 1 or 2 IST days away. Skipped when approved less than 2 days
+ * before the event. One push max is enforced via `preEventConfirmNotifiedAt`.
  */
 export function isPreEventConfirmDue(data: Record<string, unknown>, now: Date): boolean {
   if (data.mergedInto) return false;
@@ -423,13 +427,13 @@ export function isPreEventConfirmDue(data: Record<string, unknown>, now: Date): 
   const upcoming = earliestUpcomingFunctionDate(data, now);
   if (!upcoming) return false;
   const days = Math.round((istDayStart(upcoming).getTime() - istDayStart(now).getTime()) / DAY_MS);
-  if (days !== PRE_EVENT_CONFIRM_DAYS) return false;
+  if (days < PRE_EVENT_CONFIRM_MIN_DAYS || days > PRE_EVENT_CONFIRM_MAX_DAYS) return false;
   const approvedAt = toDate(data.approvedAt);
   if (approvedAt) {
     const approvedDaysBefore = Math.round(
       (istDayStart(upcoming).getTime() - istDayStart(approvedAt).getTime()) / DAY_MS,
     );
-    if (approvedDaysBefore < PRE_EVENT_CONFIRM_DAYS) return false;
+    if (approvedDaysBefore < PRE_EVENT_CONFIRM_MAX_DAYS) return false;
   }
   return true;
 }

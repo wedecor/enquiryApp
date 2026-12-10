@@ -14,9 +14,10 @@ const int kFollowUpWindowDays = 10;
 /// Must match `FOLLOW_UP_QUIET_HOURS` in `functions/src/followUpsLogic.ts`.
 const int kFollowUpQuietHours = 48;
 
-/// Days before first function for the pre-event confirm task.
-/// Must match `PRE_EVENT_CONFIRM_DAYS` in `functions/src/followUpsLogic.ts`.
-const int kPreEventConfirmDays = 2;
+/// Inclusive IST day window before first function for pre-event confirm.
+/// Must match `PRE_EVENT_CONFIRM_MIN/MAX_DAYS` in `functions/src/followUpsLogic.ts`.
+const int kPreEventConfirmMinDays = 1;
+const int kPreEventConfirmMaxDays = 2;
 
 @Deprecated('Use kFollowUpWindowDays')
 const int kFollowUpLeadDays = kFollowUpWindowDays;
@@ -228,8 +229,8 @@ bool isOutsideQuietWindow(Map<String, dynamic> enquiryData, DateTime now) {
   return true;
 }
 
-/// Approved booking due for "Confirm timing & venue" two IST days before the
-/// first function. Matches `isPreEventConfirmDue` in followUpsLogic.ts.
+/// Approved booking due for "Confirm timing & venue" when the first function
+/// is 1 or 2 IST days away. Matches `isPreEventConfirmDue` in followUpsLogic.ts.
 bool isPreEventConfirmDue(Map<String, dynamic> enquiryData, DateTime now) {
   if (enquiryData['mergedInto'] != null) return false;
   if (EnquiryStatus.fromValue(enquiryData['statusValue'] as String?) != EnquiryStatus.approved) {
@@ -239,11 +240,11 @@ bool isPreEventConfirmDue(Map<String, dynamic> enquiryData, DateTime now) {
   final upcoming = earliestUpcomingFollowUpDay(enquiryData, now);
   if (upcoming == null) return false;
   final days = upcoming.difference(_istCalendarDay(now)).inDays;
-  if (days != kPreEventConfirmDays) return false;
+  if (days < kPreEventConfirmMinDays || days > kPreEventConfirmMaxDays) return false;
   final approvedAt = parseEnquiryDateTime(enquiryData['approvedAt']);
   if (approvedAt != null) {
     final approvedDaysBefore = upcoming.difference(_istCalendarDay(approvedAt)).inDays;
-    if (approvedDaysBefore < kPreEventConfirmDays) return false;
+    if (approvedDaysBefore < kPreEventConfirmMaxDays) return false;
   }
   return true;
 }

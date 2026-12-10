@@ -62,15 +62,16 @@ void main() {
       expect(fields.containsKey('inTalksAt'), isFalse);
     });
 
-    test('no change for reminder / review / reengagement or non-New', () {
-      expect(
-        ContactLogService.statusPromotionFields(
-          const {'statusValue': 'new'},
-          type: ContactType.reminder,
-          uid: 'u1',
-        ),
-        isEmpty,
+    test('Follow Up reminder WhatsApp also promotes New → In Talks', () {
+      final fields = ContactLogService.statusPromotionFields(
+        const {'statusValue': 'new'},
+        type: ContactType.reminder,
+        uid: 'u1',
       );
+      expect(fields['statusValue'], 'in_talks');
+    });
+
+    test('no change for review / reengagement or non-New', () {
       expect(
         ContactLogService.statusPromotionFields(
           const {'statusValue': 'approved'},
@@ -87,6 +88,14 @@ void main() {
         ),
         isEmpty,
       );
+      expect(
+        ContactLogService.statusPromotionFields(
+          const {'statusValue': 'new'},
+          type: ContactType.reviewRequest,
+          uid: 'u1',
+        ),
+        isEmpty,
+      );
     });
 
     test('newToInTalksFields matches promotion payload', () {
@@ -99,7 +108,7 @@ void main() {
   });
 
   group('ContactLogService.shouldAutoAssign / autoAssignFields', () {
-    test('claims unassigned open enquiries on call or WhatsApp only', () {
+    test('claims unassigned open enquiries on call, WhatsApp, or Follow Up reminder', () {
       expect(
         ContactLogService.shouldAutoAssign(const {'statusValue': 'new'}, type: ContactType.call),
         isTrue,
@@ -108,6 +117,12 @@ void main() {
         ContactLogService.shouldAutoAssign(const {
           'statusValue': 'in_talks',
         }, type: ContactType.whatsapp),
+        isTrue,
+      );
+      expect(
+        ContactLogService.shouldAutoAssign(const {
+          'statusValue': 'new',
+        }, type: ContactType.reminder),
         isTrue,
       );
       expect(

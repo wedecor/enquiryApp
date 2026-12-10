@@ -11,7 +11,8 @@ import {
   FollowUpConfig,
   FollowUpUpdate,
   SYSTEM_FOLLOW_UPS,
-  PRE_EVENT_CONFIRM_DAYS,
+  PRE_EVENT_CONFIRM_MAX_DAYS,
+  PRE_EVENT_CONFIRM_MIN_DAYS,
   daysUntilFollowUpEvent,
   earliestUpcomingFunctionDate,
   followUpNotificationContent,
@@ -208,8 +209,10 @@ export async function runFollowUpReminders(
   const todayStart = istDayStart(now);
   const windowEnd = new Date(todayStart.getTime() + FOLLOW_UP_EVENT_QUERY_DAYS * 24 * 60 * 60 * 1000);
   const dayMs = 24 * 60 * 60 * 1000;
-  const preEventDayStart = new Date(todayStart.getTime() + PRE_EVENT_CONFIRM_DAYS * dayMs);
-  const preEventDayEnd = new Date(preEventDayStart.getTime() + dayMs - 1);
+  const preEventDayStart = new Date(todayStart.getTime() + PRE_EVENT_CONFIRM_MIN_DAYS * dayMs);
+  const preEventDayEnd = new Date(
+    todayStart.getTime() + PRE_EVENT_CONFIRM_MAX_DAYS * dayMs + dayMs - 1,
+  );
   const pipelineValues = [...rawStatusValuesFor("new"), ...rawStatusValuesFor("in_talks")];
   const approvedValues = rawStatusValuesFor("approved");
 
@@ -264,11 +267,12 @@ export async function runFollowUpReminders(
         if (!isPreEventConfirmDue(data, now)) continue;
         const eventDate = earliestUpcomingFunctionDate(data, now);
         if (!eventDate) continue;
+        const daysUntil = daysUntilFollowUpEvent(data, now) ?? PRE_EVENT_CONFIRM_MAX_DAYS;
         matches.push({
           id: doc.id,
           data,
           eventDate,
-          daysUntil: PRE_EVENT_CONFIRM_DAYS,
+          daysUntil,
           preEvent: true,
         });
       }

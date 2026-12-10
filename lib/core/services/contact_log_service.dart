@@ -155,13 +155,14 @@ class ContactLogService {
     };
   }
 
-  /// Call or WhatsApp on a **New** enquiry → In Talks. Empty for other types/statuses.
+  /// Call / WhatsApp / Follow Up reminder WhatsApp on a **New** enquiry → In Talks.
+  /// Wishes and review requests never promote.
   static Map<String, Object> statusPromotionFields(
     Map<String, dynamic> enquiryData, {
     required ContactType? type,
     required String uid,
   }) {
-    if (type != ContactType.call && type != ContactType.whatsapp) return const {};
+    if (!isAssigningContactType(type)) return const {};
     final status = EnquiryStatus.fromValue(enquiryData['statusValue'] as String?);
     if (status != EnquiryStatus.newEnquiry) return const {};
     return newToInTalksFields(enquiryData, uid);
@@ -183,12 +184,12 @@ class ContactLogService {
         status == EnquiryStatus.approved;
   }
 
-  /// Call / WhatsApp (incl. follow-up WhatsApp) — not wishes, reviews, or reminders.
+  /// Call / WhatsApp / Follow Up reminder WhatsApp — not wishes or review requests.
   static bool isAssigningContactType(ContactType? type) {
-    return type == ContactType.call || type == ContactType.whatsapp;
+    return type == ContactType.call || type == ContactType.whatsapp || type == ContactType.reminder;
   }
 
-  /// Unassigned + open + call/WhatsApp → claim for the actor. Never overwrites.
+  /// Unassigned + open + assigning contact type → claim for the actor. Never overwrites.
   static bool shouldAutoAssign(Map<String, dynamic> enquiryData, {ContactType? type}) {
     return isUnassigned(enquiryData) &&
         isOpenForAutoAssign(enquiryData) &&

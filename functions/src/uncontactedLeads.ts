@@ -10,6 +10,8 @@ const QUERY_LIMIT = 500;
 const TWO_H_MS = 2 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const THREE_DAYS_MS = 3 * DAY_MS;
+/** Stage 2 requires alert 1 to have been stamped at least this long ago. */
+const ALERT1_MIN_AGE_MS = 12 * 60 * 60 * 1000;
 
 function str(raw: unknown): string | null {
   return typeof raw === "string" && raw.trim() ? raw.trim() : null;
@@ -64,7 +66,9 @@ export type UncontactedAlertStage = 1 | 2;
 /**
  * Which uncontacted alert (if any) is owed now. Pure — no I/O.
  * Stage 1: effective age ∈ [2h, 24h), once.
- * Stage 2: only at 10:00 IST, created previous calendar day or earlier, ≤ 3 days old, once.
+ * Stage 2: only at 10:00 IST, created previous calendar day or earlier, ≤ 3 days
+ * old, once — and only if `uncontactedAlert1At` is set and ≥ 12h old (avoids a
+ * 09:00 alert-1 + 10:00 alert-2 double for evening leads).
  */
 export function planUncontactedAlert(
   data: Record<string, unknown>,
@@ -84,10 +88,13 @@ export function planUncontactedAlert(
 
   const tenAm = opts.tenAmSlot === true;
   if (tenAm && !data.uncontactedAlert2At) {
+    const alert1At = toDate(data.uncontactedAlert1At);
+    const alert1OldEnough =
+      alert1At != null && now.getTime() - alert1At.getTime() >= ALERT1_MIN_AGE_MS;
     const createdDay = istDayStart(createdAt).getTime();
     const today = istDayStart(now).getTime();
     const absoluteAge = now.getTime() - createdAt.getTime();
-    if (createdDay < today && absoluteAge <= THREE_DAYS_MS) {
+    if (alert1OldEnough && createdDay < today && absoluteAge <= THREE_DAYS_MS) {
       return 2;
     }
   }

@@ -159,6 +159,36 @@
       }
     },
     {
+      "id": "pre_event_confirm_day_1",
+      "expectDue": true,
+      "expectPush": true,
+      "data": {
+        "statusValue": "approved",
+        "eventDate": "2026-11-08T00:00:00+05:30",
+        "approvedAt": "2026-10-01T10:00:00+05:30"
+      }
+    },
+    {
+      "id": "pre_event_confirm_day_0",
+      "expectDue": false,
+      "expectPush": false,
+      "data": {
+        "statusValue": "approved",
+        "eventDate": "2026-11-07T00:00:00+05:30",
+        "approvedAt": "2026-10-01T10:00:00+05:30"
+      }
+    },
+    {
+      "id": "pre_event_confirm_day_3",
+      "expectDue": false,
+      "expectPush": false,
+      "data": {
+        "statusValue": "approved",
+        "eventDate": "2026-11-10T00:00:00+05:30",
+        "approvedAt": "2026-10-01T10:00:00+05:30"
+      }
+    },
+    {
       "id": "pre_event_confirm_late_approval",
       "expectDue": false,
       "expectPush": false,
