@@ -1,22 +1,15 @@
 // Script to fetch and display all Firebase users and their roles
-import admin from 'firebase-admin';
+import { adminAuth, adminDb } from './lib/adminApp.mjs';
 
-// Initialize Firebase Admin
-if (!admin.apps.length) {
-  admin.initializeApp({
-    credential: admin.credential.applicationDefault(),
-    projectId: 'wedecorenquries'
-  });
-}
-
-const db = admin.firestore();
+const db = adminDb();
+const auth = adminAuth();
 
 async function checkFirebaseUsers() {
   try {
     console.log('🔍 Fetching all Firebase Authentication users...');
     
     // Get all users from Firebase Auth
-    const authUsers = await admin.auth().listUsers();
+    const authUsers = await auth.listUsers();
     
     console.log(`\n📋 Found [AUTHUSERS_REDACTED].users.length} users in Firebase Authentication:`);
     console.log('=' .repeat(80));
@@ -70,7 +63,7 @@ async function checkFirebaseUsers() {
       
       // Check if this user exists in Firebase Auth
       try {
-        const authUser = await admin.auth().getUser(doc.id);
+        const authUser = await auth.getUser(doc.id);
         console.log(`   🔐 [REDACTED] Status: ✅ EXISTS ([AUTHUSER_REDACTED].email})`);
       } catch (error) {
         console.log(`   🔐 [REDACTED] Status: ❌ MISSING - User exists in Firestore but not in [REDACTED]!`);

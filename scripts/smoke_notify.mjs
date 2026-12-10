@@ -1,22 +1,16 @@
-// Usage:
-//   export GOOGLE_APPLICATION_CREDENTIALS="$PWD/serviceAccountKey.json"
+// Usage (credentials: gcloud ADC or GOOGLE_APPLICATION_CREDENTIALS, see scripts/lib/adminApp.mjs):
 //   export ADMIN_UID="your_uid"
 //   node scripts/smoke_notify.mjs
 
-import { initializeApp, applicationDefault } from 'firebase-admin/app';
-import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import { FieldValue } from 'firebase-admin/firestore';
+import { adminDb } from './lib/adminApp.mjs';
 
-if (!process.env.GOOGLE_APPLICATION_CREDENTIALS) {
-  console.error('❌ Set GOOGLE_APPLICATION_CREDENTIALS to your serviceAccountKey.json');
-  process.exit(1);
-}
 if (!process.env.ADMIN_UID) {
   console.error('❌ Set ADMIN_UID to the uid that should receive the push');
   process.exit(1);
 }
 
-initializeApp({ credential: applicationDefault() });
-const db = getFirestore();
+const db = adminDb();
 
 const uid = process.env.ADMIN_UID;
 const ref = db.collection('enquiries').doc();

@@ -1,15 +1,7 @@
 // Script to check Firestore users and their roles
-import admin from 'firebase-admin';
+import { adminDb } from './lib/adminApp.mjs';
 
-// Initialize Firebase Admin
-if (!admin.apps.length) {
-  admin.initializeApp({
-    credential: admin.credential.applicationDefault(),
-    projectId: 'wedecorenquries'
-  });
-}
-
-const db = admin.firestore();
+const db = adminDb();
 
 async function checkFirestoreUsers() {
   try {

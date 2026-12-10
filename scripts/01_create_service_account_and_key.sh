@@ -4,7 +4,8 @@ set -euo pipefail
 # Configuration
 PROJECT_ID="${PROJECT_ID:-wedecorenquries}"
 SA_NAME="${SA_NAME:-wedecor-seeder}"
-KEY_OUT="${KEY_OUT:-serviceAccountKey.json}"
+# Outside the project folder: the exposure scan fails if a key sits in the repo.
+KEY_OUT="${KEY_OUT:-$HOME/.config/wedecor/serviceAccountKey.json}"
 FORCE="${FORCE:-false}"
 
 echo "🚀 WeDecor Service Account Setup"
@@ -33,7 +34,7 @@ if [[ -f "$KEY_OUT" && "$FORCE" != "true" ]]; then
     echo "   Use --force to recreate, or delete the file manually"
     echo ""
     echo "🎯 Next steps:"
-    echo "   export GOOGLE_APPLICATION_CREDENTIALS=\$PWD/$KEY_OUT"
+    echo "   export GOOGLE_APPLICATION_CREDENTIALS=$KEY_OUT"
     echo "   echo 'ADMIN_UID=your_firebase_auth_uid' > .env"
     echo "   npm run seed"
     exit 0
@@ -95,16 +96,15 @@ echo "✅ IAM roles bound successfully"
 
 # Create and download key
 echo "🔑 Creating service account key..."
+mkdir -p "$(dirname "$KEY_OUT")"
 gcloud iam service-accounts keys create "$KEY_OUT" \
     --iam-account="$SA_EMAIL" || {
     echo "❌ Failed to create service account key"
     exit 1
 }
+chmod 600 "$KEY_OUT"
 
 echo "✅ Service account key created: $KEY_OUT"
-
-# Set environment variable
-export GOOGLE_APPLICATION_CREDENTIALS="$PWD/$KEY_OUT"
 echo ""
 echo "🎉 Setup complete!"
 echo ""
@@ -113,7 +113,7 @@ echo "   1. Set your admin UID:"
 echo "      echo 'ADMIN_UID=your_firebase_auth_uid' > .env"
 echo ""
 echo "   2. Run the seeder:"
-echo "      export GOOGLE_APPLICATION_CREDENTIALS=\$PWD/$KEY_OUT"
+echo "      export GOOGLE_APPLICATION_CREDENTIALS=$KEY_OUT"
 echo "      npm run seed"
 echo ""
 echo "   3. Or use the automated script:"

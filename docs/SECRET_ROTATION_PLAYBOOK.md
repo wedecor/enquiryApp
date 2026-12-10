@@ -21,6 +21,37 @@ This playbook describes how to revoke, rotate, and roll out new credentials safe
 - Store: Use Secret Manager or GitHub Secrets.
 - Rollout: Update server functions/env to new key; redeploy.
 
+## Running scripts
+Admin scripts in `scripts/` (migrations, seeding, user checks) get firebase-admin from
+`scripts/lib/adminApp.ts` (`.mjs` twin for `.mjs` / `.js` scripts). Credentials, in order:
+
+1. `GOOGLE_APPLICATION_CREDENTIALS`, if set;
+2. Application Default Credentials;
+3. otherwise the script stops with a message explaining both options.
+
+A `serviceAccountKey.json` in the project folder is **never** read automatically, and
+`npm run sec:scan` / `sec:all` (pre-push hook) fail while one exists anywhere in the repo folder.
+
+Option A — your own Google account (preferred, no key file):
+```bash
+gcloud auth application-default login
+gcloud config set project wedecorenquries
+npx tsx scripts/migrations/<script>.ts            # dry-run
+npx tsx scripts/migrations/<script>.ts --apply
+```
+
+Option B — a service-account key kept outside the project:
+```bash
+mkdir -p ~/.config/wedecor && chmod 700 ~/.config/wedecor
+mv serviceAccountKey.json ~/.config/wedecor/ && chmod 600 ~/.config/wedecor/serviceAccountKey.json
+export GOOGLE_APPLICATION_CREDENTIALS=~/.config/wedecor/serviceAccountKey.json
+```
+A key that has ever been in the project folder should be rotated: IAM & Admin → Service
+Accounts → Keys → create a new key, then delete the old one.
+
+Against the emulator, set `FIRESTORE_EMULATOR_HOST` (and `FIREBASE_AUTH_EMULATOR_HOST`);
+no credentials are needed.
+
 ## Stripe
 - Revoke: Dashboard → Developers → API keys → reveal/regenerate secret keys.
 - Store: Secret manager / GitHub Secrets as `STRIPE_SECRET_KEY`.

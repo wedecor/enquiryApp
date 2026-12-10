@@ -9,7 +9,7 @@
 import "dotenv/config";
 import fs from "node:fs";
 import path from "node:path";
-import { db } from "../../src/lib/firebaseAdmin.js";
+import { adminDb as db } from "../lib/adminApp.js";
 
 const firestore = db();
 const timestamp = new Date().toISOString().replace(/[:.]/g, "-");

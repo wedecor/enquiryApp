@@ -26,7 +26,7 @@ import "dotenv/config";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { db } from "../../src/lib/firebaseAdmin.js";
+import { adminDb as db } from "../lib/adminApp.js";
 import type { DocumentData, DocumentReference, WriteBatch } from "firebase-admin/firestore";
 
 const firestore = db();

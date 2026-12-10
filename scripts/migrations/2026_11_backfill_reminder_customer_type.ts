@@ -11,13 +11,13 @@
  * Idempotent; only touches pending reminders without the flag.
  *
  * Usage:
- *   export GOOGLE_APPLICATION_CREDENTIALS="$PWD/serviceAccountKey.json"
+ *   Credentials: gcloud ADC or GOOGLE_APPLICATION_CREDENTIALS (see scripts/lib/adminApp.ts)
  *   npx tsx scripts/migrations/2026_11_backfill_reminder_customer_type.ts           # dry-run
  *   npx tsx scripts/migrations/2026_11_backfill_reminder_customer_type.ts --apply
  */
 import "dotenv/config";
 import { createRequire } from "node:module";
-import { db } from "../../src/lib/firebaseAdmin.js";
+import { adminDb as db } from "../lib/adminApp.js";
 
 type Status = typeof import("../../functions/src/statusVocabulary.js");
 const require = createRequire(import.meta.url);

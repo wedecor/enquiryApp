@@ -14,13 +14,13 @@
  * DEFAULT IS DRY-RUN. Prints planned changes; writes nothing unless `--apply`.
  *
  * Usage:
- *   export GOOGLE_APPLICATION_CREDENTIALS="$PWD/serviceAccountKey.json"
+ *   Credentials: gcloud ADC or GOOGLE_APPLICATION_CREDENTIALS (see scripts/lib/adminApp.ts)
  *   npx tsx scripts/migrations/2026_12_rederive_payment_status.ts
  *   npx tsx scripts/migrations/2026_12_rederive_payment_status.ts --apply
  */
 
 import "dotenv/config";
-import { db } from "../../src/lib/firebaseAdmin.js";
+import { adminDb as db } from "../lib/adminApp.js";
 import { FieldValue } from "firebase-admin/firestore";
 
 const apply = process.argv.includes("--apply");

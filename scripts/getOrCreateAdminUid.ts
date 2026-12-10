@@ -1,24 +1,12 @@
 import "dotenv/config";
 import fs from "node:fs";
 import path from "node:path";
-import admin from "firebase-admin";
+import type { UserRecord } from "firebase-admin/auth";
+import { adminAuth } from "./lib/adminApp.js";
 
 function panic(msg: string, code = 1): never {
   console.error("❌", msg);
   process.exit(code);
-}
-
-function initAdmin() {
-  try {
-    if (admin.apps.length === 0) {
-      admin.initializeApp({ credential: admin.credential.applicationDefault() });
-    }
-  } catch {
-    panic(
-      "Firebase Admin init failed. Set GOOGLE_APPLICATION_CREDENTIALS to your serviceAccountKey.json\n" +
-      "Example:\n  export GOOGLE_APPLICATION_CREDENTIALS=\"$PWD/serviceAccountKey.json\""
-    );
-  }
 }
 
 function upsertEnv(envPath: string, key: string, val: string) {
@@ -36,16 +24,16 @@ async function main() {
 
   const envPath = path.resolve(".env");
   console.log("🔐 Admin email:", ADMIN_EMAIL);
-  initAdmin();
+  const auth = adminAuth();
 
-  let user: admin.auth.UserRecord;
+  let user: UserRecord;
   try {
-    user = await admin.auth().getUserByEmail(ADMIN_EMAIL);
+    user = await auth.getUserByEmail(ADMIN_EMAIL);
     console.log("✅ Found existing user:", user.uid);
   } catch (e: any) {
     if (e?.code === "auth/user-not-found") {
       console.log("ℹ️  User not found. Creating…");
-      user = await admin.auth().createUser({
+      user = await auth.createUser({
         email: ADMIN_EMAIL,
         password: TEMP_PASSWORD,
         emailVerified: true,
@@ -65,9 +53,8 @@ async function main() {
   console.log("Email:", ADMIN_EMAIL);
   console.log("env:", envPath);
   console.log("\nNext:");
-  console.log("  1) export GOOGLE_APPLICATION_CREDENTIALS=\"$PWD/serviceAccountKey.json\"");
-  console.log("  2) npm run seed");
-  console.log("  3) npm run verify-seed");
+  console.log("  1) npm run seed");
+  console.log("  2) npm run verify-seed");
 }
 
 main().catch((e) => panic(String(e)));

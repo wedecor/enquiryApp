@@ -14,7 +14,7 @@
  * DEFAULT IS DRY-RUN. It prints what would change and writes nothing.
  *
  * Usage:
- *   export GOOGLE_APPLICATION_CREDENTIALS="$PWD/serviceAccountKey.json"
+ *   Credentials: gcloud ADC or GOOGLE_APPLICATION_CREDENTIALS (see scripts/lib/adminApp.ts)
  *   npx tsx scripts/migrations/2026_11_move_financials.ts           # dry-run (default)
  *   npx tsx scripts/migrations/2026_11_move_financials.ts --apply   # only after review
  *
@@ -23,7 +23,7 @@
  */
 
 import "dotenv/config";
-import { db } from "../../src/lib/firebaseAdmin.js";
+import { adminDb as db } from "../lib/adminApp.js";
 import { FieldValue } from "firebase-admin/firestore";
 
 export const MONEY_FIELDS = [

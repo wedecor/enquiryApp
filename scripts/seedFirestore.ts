@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { db } from "../src/lib/firebaseAdmin.js";
+import { adminDb as db } from "./lib/adminApp.js";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { DropdownItemSchema, EnquirySchema, HistorySchema, UserSchema } from "../src/types/firestore.js";
 

@@ -12,13 +12,13 @@
  * Only enquiries that have a quotations subcollection are scanned.
  *
  * Usage:
- *   export GOOGLE_APPLICATION_CREDENTIALS="$PWD/serviceAccountKey.json"
+ *   Credentials: gcloud ADC or GOOGLE_APPLICATION_CREDENTIALS (see scripts/lib/adminApp.ts)
  *   npx tsx scripts/migrations/2026_11_scrub_quote_amount_history.ts           # dry-run (default)
  *   npx tsx scripts/migrations/2026_11_scrub_quote_amount_history.ts --apply
  */
 
 import "dotenv/config";
-import { db } from "../../src/lib/firebaseAdmin.js";
+import { adminDb as db } from "../lib/adminApp.js";
 import { type DocumentReference } from "firebase-admin/firestore";
 
 const firestore = db();

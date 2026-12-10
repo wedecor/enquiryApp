@@ -79,6 +79,9 @@ class ExposureScanner {
     // Check if sensitive files are tracked by git
     await this.checkGitTrackedSecrets();
 
+    // Admin keys must live outside the project folder, tracked or not
+    await this.checkAdminKeyInRepo();
+
     // Scan included files only
     const files = await this.getFilesToScan();
     
@@ -226,6 +229,28 @@ class ExposureScanner {
           // File is not tracked by git, which is good
         }
       }
+    }
+  }
+
+  /**
+   * Fails when a service-account key file sits anywhere in the repo folder, even
+   * gitignored: scripts use ADC / GOOGLE_APPLICATION_CREDENTIALS (scripts/lib/adminApp.ts).
+   */
+  private async checkAdminKeyInRepo(): Promise<void> {
+    const keys = await glob(['**/serviceAccountKey*.json', '**/*-firebase-adminsdk-*.json'], {
+      nodir: true,
+      dot: true,
+      ignore: ['**/node_modules/**', '.git/**', '**/build/**'],
+    });
+    for (const file of keys) {
+      this.findings.push({
+        type: 'secret',
+        severity: 'FAIL',
+        message:
+          'Service-account key inside the project folder — move it to ~/.config/wedecor/ and rotate it ' +
+          '(see docs/SECRET_ROTATION_PLAYBOOK.md "Running scripts")',
+        file,
+      });
     }
   }
 

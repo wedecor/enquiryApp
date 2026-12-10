@@ -27,9 +27,7 @@ run()  { # run <logname> <command...>
 }
 stop() { echo; echo "Stopped. Tell Claude: \"ship script failed\" — logs are in $LOG/"; exit 1; }
 
-if [[ -f serviceAccountKey.json && -z "${GOOGLE_APPLICATION_CREDENTIALS:-}" ]]; then
-  export GOOGLE_APPLICATION_CREDENTIALS="$PWD/serviceAccountKey.json"
-fi
+# Migrations use scripts/lib/adminApp.ts: GOOGLE_APPLICATION_CREDENTIALS, else gcloud ADC.
 
 say "1/5 Check: analyze, tests, functions build & test"
 run pub_get flutter pub get || stop

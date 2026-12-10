@@ -11,14 +11,14 @@
  * Never prints customer data — only aggregate counts by category.
  *
  * Usage:
- *   export GOOGLE_APPLICATION_CREDENTIALS="$PWD/serviceAccountKey.json"
+ *   Credentials: gcloud ADC or GOOGLE_APPLICATION_CREDENTIALS (see scripts/lib/adminApp.ts)
  *   npx tsx scripts/migrations/2026_11_backfill_occasions_all.ts           # dry-run
  *   npx tsx scripts/migrations/2026_11_backfill_occasions_all.ts --apply
  */
 
 import "dotenv/config";
 import { createRequire } from "node:module";
-import { db } from "../../src/lib/firebaseAdmin.js";
+import { adminDb as db } from "../lib/adminApp.js";
 import { Timestamp, type DocumentData, type DocumentReference } from "firebase-admin/firestore";
 
 type Logic = typeof import("../../functions/src/reengagementLogic.js");

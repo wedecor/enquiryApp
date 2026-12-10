@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { db } from "../src/lib/firebaseAdmin.js";
+import { adminDb as db } from "./lib/adminApp.js";
 
 const firestore = db();
 
