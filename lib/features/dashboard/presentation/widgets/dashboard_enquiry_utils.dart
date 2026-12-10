@@ -6,9 +6,16 @@ import '../../../../core/utils/color_parsing.dart';
 import '../../../enquiries/domain/event_functions.dart';
 import '../../../reengagement/domain/occasion_reminder.dart';
 
-/// Calendar days from today (IST) to the first upcoming function for follow-up.
-/// Must match `FOLLOW_UP_LEAD_DAYS` in `functions/src/followUpsLogic.ts`.
-const int kFollowUpLeadDays = 10;
+/// Inclusive IST calendar-day window for auto follow-up (today .. today+N).
+/// Must match `FOLLOW_UP_WINDOW_DAYS` in `functions/src/followUpsLogic.ts`.
+const int kFollowUpWindowDays = 10;
+
+/// Hours after last contact / follow-up WhatsApp before the enquiry is due again.
+/// Must match `FOLLOW_UP_QUIET_HOURS` in `functions/src/followUpsLogic.ts`.
+const int kFollowUpQuietHours = 48;
+
+@Deprecated('Use kFollowUpWindowDays')
+const int kFollowUpLeadDays = kFollowUpWindowDays;
 
 DateTime? parseEnquiryDateTime(dynamic value) {
   if (value == null) return null;
@@ -197,27 +204,50 @@ DateTime? earliestUpcomingFollowUpDay(Map<String, dynamic> enquiryData, DateTime
   return best;
 }
 
-/// Follow Up tab / "Follow-ups" counter: In Talks whose first upcoming function
-/// is exactly [kFollowUpLeadDays] calendar days after today (IST).
-bool shouldShowReminder(Map<String, dynamic> enquiryData, DateTime now) {
-  if (!EnquiryStatus.isInTalks(enquiryData['statusValue'] as String?)) {
-    return false;
-  }
-  final upcoming = earliestUpcomingFollowUpDay(enquiryData, now);
-  if (upcoming == null) return false;
-  return upcoming.difference(_istCalendarDay(now)).inDays == kFollowUpLeadDays;
+bool _isFollowUpPipelineStatus(String? statusValue) {
+  final status = EnquiryStatus.fromValue(statusValue);
+  return status == EnquiryStatus.newEnquiry || status == EnquiryStatus.inTalks;
 }
 
-/// True when a call / WhatsApp / follow-up WhatsApp was logged on this enquiry today (IST).
-bool isFollowUpContactedToday(Map<String, dynamic> enquiryData, DateTime now) {
-  final at =
-      parseEnquiryDateTime(enquiryData['lastContactAt']) ??
-      parseEnquiryDateTime(enquiryData['lastReminderSentAt']);
-  if (at == null) return false;
-  final a = _istCalendarDay(at);
-  final n = _istCalendarDay(now);
-  return a.year == n.year && a.month == n.month && a.day == n.day;
+bool _isPastEventFollowUp(Map<String, dynamic> enquiryData) {
+  return enquiryData['pastEventReviewAt'] != null || enquiryData['followUpReason'] == 'past_event';
 }
+
+/// False when lastContactAt or lastReminderSentAt is within [kFollowUpQuietHours].
+bool isOutsideQuietWindow(Map<String, dynamic> enquiryData, DateTime now) {
+  final cutoff = now.subtract(const Duration(hours: kFollowUpQuietHours));
+  for (final key in ['lastContactAt', 'lastReminderSentAt']) {
+    final at = parseEnquiryDateTime(enquiryData[key]);
+    // Equal to cutoff still counts as within the quiet window.
+    if (at != null && !at.isBefore(cutoff)) return false;
+  }
+  return true;
+}
+
+/// Shared Follow Up tab / Today counter rule. Matches
+/// `isFollowUpDue` in `functions/src/followUpsLogic.ts`.
+///
+/// Past-event open enquiries are included (with the quiet window) until closed.
+/// Pass [includePastEvent]: false only for server-side push filtering.
+bool isFollowUpDue(Map<String, dynamic> enquiryData, DateTime now, {bool includePastEvent = true}) {
+  if (enquiryData['mergedInto'] != null) return false;
+  if (!_isFollowUpPipelineStatus(enquiryData['statusValue'] as String?)) return false;
+  if (!isOutsideQuietWindow(enquiryData, now)) return false;
+
+  final manualDue = parseEnquiryDateTime(enquiryData['followUpDueAt']);
+  if (manualDue != null && manualDue.isAfter(now)) return false;
+
+  if (_isPastEventFollowUp(enquiryData)) return includePastEvent;
+
+  final upcoming = earliestUpcomingFollowUpDay(enquiryData, now);
+  if (upcoming == null) return false;
+  final days = upcoming.difference(_istCalendarDay(now)).inDays;
+  return days >= 0 && days <= kFollowUpWindowDays;
+}
+
+/// Alias kept for older call sites / tests.
+bool shouldShowReminder(Map<String, dynamic> enquiryData, DateTime now) =>
+    isFollowUpDue(enquiryData, now);
 
 /// Calendar days from [now]'s IST day to [eventDate]'s IST day (0 = today, negative = past).
 int eventDayOffset(DateTime eventDate, DateTime now) {
@@ -300,11 +330,8 @@ String buildReminderMessage(
   final hello = first.isEmpty ? 'Hi' : 'Hi $first';
   final event = eventType.trim().isEmpty ? 'celebration' : eventType.trim().toLowerCase();
 
-  // Follow Up tab only opens this at exactly [kFollowUpLeadDays] out.
   final String urgencyMessage;
-  if (daysUntilEvent == kFollowUpLeadDays) {
-    urgencyMessage = 'Your $event is in $kFollowUpLeadDays days';
-  } else if (daysUntilEvent == 0) {
+  if (daysUntilEvent == 0) {
     urgencyMessage = 'Your $event is TODAY!';
   } else if (daysUntilEvent == 1) {
     urgencyMessage = 'Your $event is TOMORROW!';

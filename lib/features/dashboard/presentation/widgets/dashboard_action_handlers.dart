@@ -321,8 +321,8 @@ mixin DashboardActionHandlers<T extends ConsumerStatefulWidget> on ConsumerState
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  /// Follow-up WhatsApp from the Follow Up tab. Logs contact; the row stays on
-  /// the list for the day and shows as done via [isFollowUpContactedToday].
+  /// Follow-up WhatsApp from the Follow Up tab. Logs contact; the 48h quiet
+  /// window removes the row from Follow Up / Today until it is due again.
   Future<void> handleReminderWhatsApp(
     String phone,
     String customerName,

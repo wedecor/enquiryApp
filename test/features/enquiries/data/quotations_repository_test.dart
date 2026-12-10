@@ -135,6 +135,55 @@ void main() {
       );
     });
 
+    test('markSent promotes New (legacy enquired) → In Talks with raw history', () async {
+      await fakeDb.collection(FirestoreCollections.enquiries).doc('enq-new').set({
+        'statusValue': 'enquired',
+        'customerName': 'Asha',
+      });
+      final id = await repo.createDraft(
+        enquiryId: 'enq-new',
+        actorUid: 'admin-1',
+        items: const [QuotationLineItem(description: 'Stage', unitPrice: 1000)],
+      );
+
+      await repo.markSent(enquiryId: 'enq-new', quoteId: id, actorUid: 'admin-1');
+
+      final enquiry = await fakeDb.collection(FirestoreCollections.enquiries).doc('enq-new').get();
+      expect(enquiry.data()!['statusValue'], 'in_talks');
+      expect(enquiry.data()!['statusLabel'], 'In Talks');
+
+      final history = await fakeDb
+          .collection(FirestoreCollections.enquiries)
+          .doc('enq-new')
+          .collection('history')
+          .get();
+      final statusEntry = history.docs
+          .map((d) => d.data())
+          .firstWhere((h) => h['field_changed'] == 'statusValue');
+      expect(statusEntry['old_value'], 'enquired');
+      expect(statusEntry['new_value'], 'in_talks');
+    });
+
+    test('markSent does not change In Talks status', () async {
+      await fakeDb.collection(FirestoreCollections.enquiries).doc('enq-talk').set({
+        'statusValue': 'in_talks',
+      });
+      final id = await repo.createDraft(
+        enquiryId: 'enq-talk',
+        actorUid: 'admin-1',
+        items: const [QuotationLineItem(description: 'Stage', unitPrice: 1000)],
+      );
+      await repo.markSent(enquiryId: 'enq-talk', quoteId: id, actorUid: 'admin-1');
+      final enquiry = await fakeDb.collection(FirestoreCollections.enquiries).doc('enq-talk').get();
+      expect(enquiry.data()!['statusValue'], 'in_talks');
+      final history = await fakeDb
+          .collection(FirestoreCollections.enquiries)
+          .doc('enq-talk')
+          .collection('history')
+          .get();
+      expect(history.docs.where((d) => d.data()['field_changed'] == 'statusValue'), isEmpty);
+    });
+
     test('deleteDraft deletes drafts, ignores missing, and rejects sent quotes', () async {
       final id = await repo.createDraft(
         enquiryId: 'enq-1',

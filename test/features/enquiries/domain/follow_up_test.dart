@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:we_decor_enquiries/features/dashboard/presentation/widgets/dashboard_enquiry_utils.dart';
@@ -5,21 +8,39 @@ import 'package:we_decor_enquiries/features/enquiries/data/follow_up_service.dar
 import 'package:we_decor_enquiries/features/enquiries/domain/follow_up.dart';
 
 void main() {
-  final now = DateTime(2026, 11, 7, 12);
+  final now = DateTime.parse('2026-11-07T12:00:00+05:30');
 
-  Map<String, dynamic> inTalks({
-    required DateTime eventDate,
-    String status = 'in_talks',
-    List<Map<String, dynamic>>? functions,
-  }) => {
-    'statusValue': status,
-    'eventDate': Timestamp.fromDate(eventDate),
-    if (functions != null) 'functions': functions,
-  };
+  Map<String, dynamic> hydrate(Map<String, dynamic> raw) {
+    final out = Map<String, dynamic>.from(raw);
+    for (final key in [
+      'eventDate',
+      'lastContactAt',
+      'lastReminderSentAt',
+      'followUpDueAt',
+      'pastEventReviewAt',
+      'createdAt',
+    ]) {
+      final v = out[key];
+      if (v is String) out[key] = Timestamp.fromDate(DateTime.parse(v));
+    }
+    final functions = out['functions'];
+    if (functions is List) {
+      out['functions'] = [
+        for (final f in functions)
+          {
+            ...Map<String, dynamic>.from(f as Map),
+            if (f['date'] is String)
+              'date': Timestamp.fromDate(DateTime.parse(f['date'] as String)),
+          },
+      ];
+    }
+    return out;
+  }
 
-  group('kFollowUpLeadDays', () {
-    test('matches the TypeScript FOLLOW_UP_LEAD_DAYS constant (10)', () {
-      expect(kFollowUpLeadDays, 10);
+  group('follow-up constants', () {
+    test('match TypeScript FOLLOW_UP_WINDOW_DAYS / QUIET_HOURS', () {
+      expect(kFollowUpWindowDays, 10);
+      expect(kFollowUpQuietHours, 48);
     });
   });
 
@@ -51,86 +72,34 @@ void main() {
     });
   });
 
-  group('Follow Up tab (shouldShowReminder) — exactly +10 days', () {
-    test('In Talks at exactly +10 days → true', () {
-      expect(shouldShowReminder(inTalks(eventDate: DateTime(2026, 11, 17)), now), isTrue);
+  group('isFollowUpDue — shared fixture matrix', () {
+    late final Map<String, dynamic> fixture;
+    late final DateTime fixtureNow;
+
+    setUpAll(() {
+      final path = File('test/fixtures/follow_up_cases.json');
+      fixture = jsonDecode(path.readAsStringSync()) as Map<String, dynamic>;
+      fixtureNow = DateTime.parse(fixture['now'] as String);
     });
 
-    test('+9 and +11 → false', () {
-      expect(shouldShowReminder(inTalks(eventDate: DateTime(2026, 11, 16)), now), isFalse);
-      expect(shouldShowReminder(inTalks(eventDate: DateTime(2026, 11, 18)), now), isFalse);
-    });
-
-    test('past event → false', () {
-      expect(shouldShowReminder(inTalks(eventDate: DateTime(2026, 11, 1)), now), isFalse);
-    });
-
-    test('New / Approved / lost → false even at +10', () {
-      final day = DateTime(2026, 11, 17);
-      for (final status in [
-        'new',
-        'approved',
-        'completed',
-        'not_interested',
-        'closed_lost',
-        'cancelled',
-      ]) {
+    test('every fixture case matches expectDue / expectPush', () {
+      final cases = fixture['cases'] as List<dynamic>;
+      for (final raw in cases) {
+        final c = raw as Map<String, dynamic>;
+        final data = hydrate(Map<String, dynamic>.from(c['data'] as Map));
+        final id = c['id'] as String;
+        expect(isFollowUpDue(data, fixtureNow), c['expectDue'] as bool, reason: '$id tab');
         expect(
-          shouldShowReminder(inTalks(eventDate: day, status: status), now),
-          isFalse,
-          reason: status,
+          isFollowUpDue(data, fixtureNow, includePastEvent: false),
+          c['expectPush'] as bool,
+          reason: '$id push',
         );
       }
     });
 
-    test('multi-function uses the first upcoming function', () {
-      final data = inTalks(
-        eventDate: DateTime(2026, 11, 30), // last function
-        functions: [
-          {
-            'id': 'a',
-            'eventType': 'haldi',
-            'eventTypeLabel': 'Haldi',
-            'date': Timestamp.fromDate(DateTime(2026, 11, 17)),
-          },
-          {
-            'id': 'b',
-            'eventType': 'wedding',
-            'eventTypeLabel': 'Wedding',
-            'date': Timestamp.fromDate(DateTime(2026, 11, 30)),
-          },
-        ],
-      );
-      expect(shouldShowReminder(data, now), isTrue);
-      final nine = inTalks(
-        eventDate: DateTime(2026, 11, 30),
-        functions: [
-          {'id': 'a', 'eventType': 'haldi', 'date': Timestamp.fromDate(DateTime(2026, 11, 16))},
-          {'id': 'b', 'eventType': 'wedding', 'date': Timestamp.fromDate(DateTime(2026, 11, 30))},
-        ],
-      );
-      expect(shouldShowReminder(nine, now), isFalse);
-    });
-
-    test('legacy In Talks aliases count', () {
-      final day = DateTime(2026, 11, 17);
-      for (final status in ['quote_sent', 'contacted', 'quoted', 'in_progress']) {
-        expect(
-          shouldShowReminder(inTalks(eventDate: day, status: status), now),
-          isTrue,
-          reason: status,
-        );
-      }
-    });
-
-    test('contacted today does not remove from the list', () {
-      final data = {
-        ...inTalks(eventDate: DateTime(2026, 11, 17)),
-        'lastContactAt': Timestamp.fromDate(now),
-        'lastReminderSentAt': Timestamp.fromDate(now),
-      };
-      expect(shouldShowReminder(data, now), isTrue);
-      expect(isFollowUpContactedToday(data, now), isTrue);
+    test('shouldShowReminder aliases isFollowUpDue', () {
+      final data = hydrate({'statusValue': 'in_talks', 'eventDate': '2026-11-12T00:00:00+05:30'});
+      expect(shouldShowReminder(data, fixtureNow), isFollowUpDue(data, fixtureNow));
     });
   });
 

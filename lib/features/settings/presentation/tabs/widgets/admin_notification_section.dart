@@ -86,8 +86,8 @@ class NotificationConfigTab extends ConsumerWidget {
               icon: Icons.event_repeat_rounded,
               title: 'Automatic follow-ups',
               subtitle: followUpsEnabled
-                  ? 'Open enquiries get follow-up reminders (in-app + push)'
-                  : 'Off — no follow-ups are scheduled or reminded',
+                  ? 'Daily 10 AM reminder for enquiries due a follow-up'
+                  : 'Off — Follow Up tab still shows due enquiries; no daily push',
               value: followUpsEnabled,
               onChanged: (value) async {
                 try {

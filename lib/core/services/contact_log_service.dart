@@ -79,7 +79,7 @@ class ContactLogService {
         if (promote.isNotEmpty) {
           tx.set(enquiryRef.collection('history').doc(), {
             'field_changed': 'statusValue',
-            'old_value': EnquiryStatus.newEnquiry.value,
+            'old_value': data['statusValue'] ?? EnquiryStatus.newEnquiry.value,
             'new_value': EnquiryStatus.inTalks.value,
             'user_id': uid,
             'timestamp': FieldValue.serverTimestamp(),
@@ -122,16 +122,8 @@ class ContactLogService {
     }
   }
 
-  /// A WhatsApp opened on a **New** enquiry means the customer has been contacted:
-  /// move it to In Talks (stamps `inTalksAt` the first time). Empty for anything else.
-  static Map<String, Object> statusPromotionFields(
-    Map<String, dynamic> enquiryData, {
-    required ContactType? type,
-    required String uid,
-  }) {
-    if (type != ContactType.whatsapp) return const {};
-    final status = EnquiryStatus.fromValue(enquiryData['statusValue'] as String?);
-    if (status != EnquiryStatus.newEnquiry) return const {};
+  /// Shared New → In Talks field set (call / WhatsApp / quote sent).
+  static Map<String, Object> newToInTalksFields(Map<String, dynamic> enquiryData, String uid) {
     return {
       'statusValue': EnquiryStatus.inTalks.value,
       'statusLabel': EnquiryStatus.inTalks.label,
@@ -142,6 +134,18 @@ class ContactLogService {
       'status': FieldValue.delete(),
       'status_slug': FieldValue.delete(),
     };
+  }
+
+  /// Call or WhatsApp on a **New** enquiry → In Talks. Empty for other types/statuses.
+  static Map<String, Object> statusPromotionFields(
+    Map<String, dynamic> enquiryData, {
+    required ContactType? type,
+    required String uid,
+  }) {
+    if (type != ContactType.call && type != ContactType.whatsapp) return const {};
+    final status = EnquiryStatus.fromValue(enquiryData['statusValue'] as String?);
+    if (status != EnquiryStatus.newEnquiry) return const {};
+    return newToInTalksFields(enquiryData, uid);
   }
 
   /// Fields to write on the enquiry for one new contact.

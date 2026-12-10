@@ -32,7 +32,7 @@ void main() {
     });
   });
 
-  group('ContactLogService.statusPromotionFields', () {
+  group('ContactLogService.newToInTalksFields / statusPromotionFields', () {
     test('WhatsApp on a New enquiry moves it to In Talks', () {
       final fields = ContactLogService.statusPromotionFields(
         const {'statusValue': 'new'},
@@ -44,6 +44,15 @@ void main() {
       expect(fields.containsKey('inTalksAt'), isTrue);
     });
 
+    test('call on a New enquiry also promotes', () {
+      final fields = ContactLogService.statusPromotionFields(
+        const {'statusValue': 'enquired'},
+        type: ContactType.call,
+        uid: 'u1',
+      );
+      expect(fields['statusValue'], 'in_talks');
+    });
+
     test('keeps an existing inTalksAt', () {
       final fields = ContactLogService.statusPromotionFields(
         {'statusValue': 'new', 'inTalksAt': DateTime(2026)},
@@ -53,11 +62,11 @@ void main() {
       expect(fields.containsKey('inTalksAt'), isFalse);
     });
 
-    test('no change for calls or other statuses', () {
+    test('no change for reminder / review / reengagement or non-New', () {
       expect(
         ContactLogService.statusPromotionFields(
           const {'statusValue': 'new'},
-          type: ContactType.call,
+          type: ContactType.reminder,
           uid: 'u1',
         ),
         isEmpty,
@@ -69,6 +78,22 @@ void main() {
           uid: 'u1',
         ),
         isEmpty,
+      );
+      expect(
+        ContactLogService.statusPromotionFields(
+          const {'statusValue': 'new'},
+          type: ContactType.reengagement,
+          uid: 'u1',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('newToInTalksFields matches promotion payload', () {
+      const data = {'statusValue': 'enquired'};
+      expect(
+        ContactLogService.newToInTalksFields(data, 'u1'),
+        ContactLogService.statusPromotionFields(data, type: ContactType.call, uid: 'u1'),
       );
     });
   });

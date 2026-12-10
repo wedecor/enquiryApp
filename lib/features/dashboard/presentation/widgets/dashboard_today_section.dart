@@ -70,7 +70,7 @@ class DashboardTodaySection extends ConsumerWidget {
         final createdAt = (data['createdAt'] as Timestamp?)?.toDate();
         if (createdAt != null && now.difference(createdAt).inDays > 3) staleNew++;
       }
-      if (shouldShowReminder(data, now)) pendingReminders++;
+      if (isFollowUpDue(data, now)) pendingReminders++;
       if (eventDate == null || status?.category == StatusCategory.lost) continue;
       // Events are counted per function (a 4-function booking is 4 events).
       final functions = functionsOf(data);

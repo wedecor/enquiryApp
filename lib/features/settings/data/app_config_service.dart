@@ -94,9 +94,10 @@ class AppConfigService {
     }
   }
 
-  /// `app_config/notifications.followUpsEnabled` (absent = on). Read by the
-  /// follow-up Cloud Functions; kept outside [AppNotificationConfig] so older app
-  /// builds that save that model (merge) never reset it.
+  /// `app_config/notifications.followUpsEnabled` (absent = on). Gates the daily
+  /// 10 AM follow-up job only (Follow Up tab still lists due enquiries when off).
+  /// Kept outside [AppNotificationConfig] so older app builds that save that
+  /// model (merge) never reset it.
   Stream<bool> watchFollowUpsEnabled() {
     return _configDoc(AppConfigKind.notifications).snapshots().map((snap) {
       final data = snap.data() as Map<String, dynamic>?;

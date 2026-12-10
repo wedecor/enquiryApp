@@ -189,7 +189,7 @@ class _DashboardEnquiriesTabState extends ConsumerState<DashboardEnquiriesTab> {
     }
     if (status == 'reminders') {
       return raw
-          .where((doc) => shouldShowReminder(doc.data() as Map<String, dynamic>, now))
+          .where((doc) => isFollowUpDue(doc.data() as Map<String, dynamic>, now))
           .toList(growable: false);
     }
     if (status == 'in_talks') {

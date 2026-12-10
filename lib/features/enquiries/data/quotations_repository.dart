@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/constants/firestore_schema.dart';
+import '../../../core/constants/status_vocabulary.dart';
 import '../../../core/providers/audit_provider.dart';
 import '../../../core/services/audit_service.dart';
+import '../../../core/services/contact_log_service.dart';
 import '../../../core/services/enquiry_financials.dart';
 import '../../../core/services/firestore_service.dart';
 import '../domain/quotation.dart';
@@ -111,18 +113,26 @@ class QuotationsRepository {
   }
 
   /// Marks the quote sent and writes `quotedAmount` / `quotedAt` on the financial summary.
+  /// New enquiries are promoted to In Talks in the same batch.
   Future<void> markSent({
     required String enquiryId,
     required String quoteId,
     required String actorUid,
   }) async {
     final quoteRef = _quotes(enquiryId).doc(quoteId);
+    final enquiryRef = _db.collection(FirestoreCollections.enquiries).doc(enquiryId);
     final snap = await quoteRef.get();
     if (!snap.exists || snap.data() == null) {
       throw StateError('Quotation not found');
     }
     final quote = Quotation.fromMap(snap.id, snap.data()!);
     final totals = QuotationTotals.of(quote.items);
+    final enquirySnap = await enquiryRef.get();
+    final enquiryData = enquirySnap.data() ?? const <String, dynamic>{};
+    final rawStatus = enquiryData['statusValue'] as String?;
+    final promote = EnquiryStatus.fromValue(rawStatus) == EnquiryStatus.newEnquiry
+        ? ContactLogService.newToInTalksFields(enquiryData, actorUid)
+        : const <String, Object>{};
 
     final batch = _db.batch()
       ..update(quoteRef, {
@@ -152,6 +162,18 @@ class QuotationsRepository {
           newValue: 'sent ${quote.reference ?? quoteId}',
         ),
       );
+    if (promote.isNotEmpty) {
+      batch
+        ..update(enquiryRef, promote)
+        ..set(
+          _audit.newHistoryRef(enquiryId),
+          _audit.buildHistoryEntry(
+            fieldChanged: 'statusValue',
+            oldValue: rawStatus ?? EnquiryStatus.newEnquiry.value,
+            newValue: EnquiryStatus.inTalks.value,
+          ),
+        );
+    }
     await batch.commit();
   }
 

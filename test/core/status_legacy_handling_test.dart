@@ -109,23 +109,23 @@ void main() {
     });
   });
 
-  group('shouldShowReminder with legacy statuses', () {
+  group('isFollowUpDue with legacy statuses', () {
     final now = DateTime(2026, 10, 1, 10);
 
-    test('quote_sent with an event in exactly 10 days is a follow-up', () {
+    test('quote_sent with an event in 10 days is due', () {
       final data = {
         'statusValue': 'quote_sent',
         'eventDate': Timestamp.fromDate(DateTime(2026, 10, 11)),
       };
-      expect(shouldShowReminder(data, now), isTrue);
+      expect(isFollowUpDue(data, now), isTrue);
     });
 
-    test('contacted with an event today is not a follow-up', () {
+    test('contacted with an event today is due (window includes day 0)', () {
       final data = {
         'statusValue': 'contacted',
         'eventDate': Timestamp.fromDate(DateTime(2026, 10, 1)),
       };
-      expect(shouldShowReminder(data, now), isFalse);
+      expect(isFollowUpDue(data, now), isTrue);
     });
 
     test('confirmed (approved) is not a follow-up', () {
@@ -133,16 +133,16 @@ void main() {
         'statusValue': 'confirmed',
         'eventDate': Timestamp.fromDate(DateTime(2026, 10, 11)),
       };
-      expect(shouldShowReminder(data, now), isFalse);
+      expect(isFollowUpDue(data, now), isFalse);
     });
 
-    test('a follow-up already sent today still stays on the list', () {
+    test('contacted within 48h drops off the list', () {
       final data = {
         'statusValue': 'in_talks',
         'eventDate': Timestamp.fromDate(DateTime(2026, 10, 11)),
         'lastReminderSentAt': Timestamp.fromDate(now),
       };
-      expect(shouldShowReminder(data, now), isTrue);
+      expect(isFollowUpDue(data, now), isFalse);
     });
   });
 
