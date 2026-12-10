@@ -668,7 +668,12 @@ export { notifyEnquiryEvent, onEnquiryWrittenNotify } from "./notifications";
 export { onEnquiryWrittenFollowUp, followUpReminders } from "./followUps";
 export { approvedOnDate } from "./bookings";
 export { placesAutocomplete, placeDetails } from "./places";
-export { scheduleReengagements, onEnquiryCompletedStampOccasion, runReengagementNow } from "./reengagement";
+export {
+  scheduleReengagements,
+  onEnquiryCompletedStampOccasion,
+  onEnquiryDeletedSkipReminders,
+  runReengagementNow,
+} from "./reengagement";
 export { websiteLead, websiteFormOptions } from "./websiteLeads";
 export { websitePlacesAutocomplete, websitePlaceDetails } from "./websitePlaces";
 export {

@@ -14,7 +14,8 @@ final reengagementConfigProvider = StreamProvider<ReengagementConfig>((ref) {
 });
 
 /// Pending reminders from today up to the lead time (Settings → Lead days),
-/// soonest first. Admins: all; staff: their own.
+/// soonest first. Admins: all; staff: their own. Hides opted-out phones
+/// (`customer_prefs.noReminders`) as a safety net for older queued docs.
 final upcomingRemindersProvider = StreamProvider.autoDispose<List<OccasionReminder>>((ref) {
   final uid = ref.watch(currentUserUidProvider);
   final role = ref.watch(roleProvider).valueOrNull;
@@ -22,9 +23,15 @@ final upcomingRemindersProvider = StreamProvider.autoDispose<List<OccasionRemind
   final config = ref.watch(reengagementConfigProvider).valueOrNull ?? const ReengagementConfig();
   final from = IstDate.todayStart(DateTime.now());
   final to = from.add(Duration(days: config.windowDays + 1));
-  return ref
-      .watch(reengagementRepositoryProvider)
-      .watchPending(isAdmin: role == UserRole.admin, uid: uid, from: from, to: to);
+  final repo = ref.watch(reengagementRepositoryProvider);
+  return repo.watchPending(isAdmin: role == UserRole.admin, uid: uid, from: from, to: to).asyncMap((
+    list,
+  ) async {
+    if (list.isEmpty) return list;
+    final optedOut = await repo.fetchOptedOutPhonesFor(list.map((r) => r.phoneNormalized));
+    if (optedOut.isEmpty) return list;
+    return list.where((r) => !optedOut.contains(r.phoneNormalized)).toList(growable: false);
+  });
 });
 
 /// Every completed customer with an occasion stamp, one row per (phone, kind),

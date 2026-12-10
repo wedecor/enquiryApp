@@ -127,6 +127,7 @@ async function main() {
       eventTypeLabel: s.eventTypeLabel,
       remindersOn: data.occasionReminders !== false,
       phoneNormalized: phone,
+      status: s.status,
     });
     if (!eligible) {
       notEligible++;

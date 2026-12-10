@@ -97,6 +97,11 @@ describe("isWishEligible", () => {
   it("missing event date → not eligible", () => {
     assert.equal(baseEligible({ eventDate: null }), false);
   });
+
+  it("cancelled → not eligible", () => {
+    assert.equal(baseEligible({ status: "cancelled" }), false);
+    assert.equal(baseEligible({ status: "completed" }), true);
+  });
 });
 
 describe("isActiveOpenEnquiry", () => {
