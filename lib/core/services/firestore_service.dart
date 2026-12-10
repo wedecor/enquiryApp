@@ -856,6 +856,8 @@ class FirestoreService {
 
   /// Restores a soft-deleted enquiry from `enquiries_trash/{enquiryId}` in one
   /// atomic batch. Refuses if `enquiries/{enquiryId}` already exists.
+  /// Stamps `restoredAt`: the onEnquiryRestoredUnskipReminders function uses it
+  /// to put the enquiry's upcoming yearly wishes back to pending.
   Future<void> restoreEnquiry(String enquiryId) async {
     final trashRef = _enquiriesTrashCollection.doc(enquiryId);
     final enquiryRef = _enquiriesCollection.doc(enquiryId);
@@ -876,7 +878,8 @@ class FirestoreService {
         ? Map<String, dynamic>.from(rawFinancial)
         : (split.money.isNotEmpty ? EnquiryFinancials.summaryWrite(split.money) : null);
 
-    final batch = firestore.batch()..set(enquiryRef, split.parent);
+    final batch = firestore.batch()
+      ..set(enquiryRef, {...split.parent, 'restoredAt': FieldValue.serverTimestamp()});
     if (financialToWrite != null) {
       batch.set(EnquiryFinancials.ref(firestore, enquiryId), financialToWrite);
     }

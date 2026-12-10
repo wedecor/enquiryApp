@@ -3,7 +3,8 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { normalizePhone } from "./customers";
 import { requireActiveCaller } from "./auth";
-import { skipPendingReminders } from "./skipReminders";
+import { skipPendingReminders, unskipReminders } from "./skipReminders";
+import { wishEligibleOf } from "./reengagement";
 
 /**
  * "Don't remind again" (yearly re-engagement wishes) for one customer phone.
@@ -12,7 +13,8 @@ import { skipPendingReminders } from "./skipReminders";
  * member could otherwise opt out any customer. The caller must be an active admin,
  * or an active staff member assigned to at least one enquiry with that
  * phoneNormalized. Only noReminders, updatedAt and updatedBy are written.
- * When noReminders becomes true, pending reminders for that phone are skipped.
+ * When noReminders becomes true, pending reminders for that phone are skipped;
+ * when it becomes false, upcoming `opted_out` reminders go back to pending.
  */
 
 export type SetReengagementPrefRequest = { phone?: unknown; noReminders?: unknown };
@@ -52,6 +54,10 @@ export async function handleSetReengagementPref(
   );
   if (input.noReminders === true) {
     await skipPendingReminders(db, { phoneNormalized: phone }, "opted_out", callerUid);
+  } else {
+    await unskipReminders(db, { phoneNormalized: phone }, "opted_out", {
+      enquiryEligible: (enquiry) => wishEligibleOf(enquiry),
+    });
   }
   logger.info("setReengagementPref", { by: callerUid, noReminders: input.noReminders });
   return { ok: true, phone, noReminders: input.noReminders };

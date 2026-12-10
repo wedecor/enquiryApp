@@ -1,7 +1,7 @@
 import { logger } from "firebase-functions/v2";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
-import { onDocumentDeleted, onDocumentWritten } from "firebase-functions/v2/firestore";
+import { onDocumentCreated, onDocumentDeleted, onDocumentWritten } from "firebase-functions/v2/firestore";
 import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { occasionEventOf } from "./eventFunctions";
 import { IST_TIME_ZONE, istDayStart } from "./istTime";
@@ -19,7 +19,7 @@ import {
   reminderSummary,
   selectReminders,
 } from "./reengagementLogic";
-import { skipPendingReminders } from "./skipReminders";
+import { UnskipResult, skipPendingReminders, unskipReminders } from "./skipReminders";
 import { canonicalStatus } from "./statusVocabulary";
 import { isActiveUserData, requireActiveAdmin } from "./auth";
 
@@ -517,7 +517,7 @@ export const runReengagementNow = onCall<unknown, Promise<ReengagementRunResult>
 
 /**
  * Soft-delete (and hard delete) removes `enquiries/{id}` — skip that enquiry's
- * pending yearly wishes. Restore does nothing; the next schedule scan re-queues.
+ * pending yearly wishes. Restore is handled by [onEnquiryRestoredUnskipReminders].
  */
 export const onEnquiryDeletedSkipReminders = onDocumentDeleted(
   "enquiries/{enquiryId}",
@@ -527,6 +527,38 @@ export const onEnquiryDeletedSkipReminders = onDocumentDeleted(
       await skipPendingReminders(getFirestore(), { enquiryId }, "enquiry_deleted", "system:reengagement");
     } catch (error: any) {
       logger.error("Skip reminders on enquiry delete failed", { enquiryId, error: error?.message });
+      throw error;
+    }
+  },
+);
+
+/**
+ * Restore from trash re-creates `enquiries/{id}` with a `restoredAt` stamp
+ * (FirestoreService.restoreEnquiry). Upcoming wishes skipped as
+ * `enquiry_deleted` go back to pending. The trash doc is deleted in the same
+ * batch as the re-create, so the stamp is the only reliable restore signal.
+ */
+export async function handleEnquiryRestored(
+  db: FirebaseFirestore.Firestore,
+  enquiryId: string,
+  data: FirebaseFirestore.DocumentData | undefined,
+  now: Date = new Date(),
+): Promise<UnskipResult | null> {
+  if (!data || data.restoredAt == null) return null;
+  return unskipReminders(db, { enquiryId }, "enquiry_deleted", {
+    now,
+    enquiryEligible: (enquiry) => wishEligibleOf(enquiry, now),
+  });
+}
+
+export const onEnquiryRestoredUnskipReminders = onDocumentCreated(
+  "enquiries/{enquiryId}",
+  async (event) => {
+    const enquiryId = event.params.enquiryId;
+    try {
+      await handleEnquiryRestored(getFirestore(), enquiryId, event.data?.data());
+    } catch (error: any) {
+      logger.error("Unskip reminders on enquiry restore failed", { enquiryId, error: error?.message });
       throw error;
     }
   },
