@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -26,6 +25,7 @@ import '../../../dashboard/presentation/widgets/dashboard_enquiry_utils.dart';
 import '../../data/booking_clash_service.dart';
 import '../../data/customer_lookup_service.dart';
 import '../../data/enquiry_image_uploader.dart';
+import '../../domain/booking_amounts.dart';
 import '../../domain/enquiry_change_set.dart';
 import '../../domain/enquiry_lifecycle.dart';
 import '../../domain/enquiry_location.dart';
@@ -256,8 +256,6 @@ class _EnquiryFormScreenState extends ConsumerState<EnquiryFormScreen>
       EnquiryFormFinancialFields(
         totalCostController: _totalCostController,
         advancePaidController: _advancePaidController,
-        selectedPaymentStatus: _selectedPaymentStatus,
-        onPaymentStatusChanged: (value) => setState(() => _selectedPaymentStatus = value),
         parseDouble: _parseDouble,
         quotedAmountController: _quotedAmountController,
         quotedAt: _quotedAt,

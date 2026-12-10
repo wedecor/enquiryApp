@@ -11,7 +11,7 @@ class DropdownDefaults {
     {'label': 'Pending', 'value': 'pending'},
     {'label': 'Partial', 'value': 'partial'},
     {'label': 'Paid', 'value': 'paid'},
-    {'label': 'Overdue', 'value': 'overdue'},
+    // Legacy `overdue` docs still display as Pending via DropdownLookup.
   ];
 
   static const List<Map<String, String>> priorities = [

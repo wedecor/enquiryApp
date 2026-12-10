@@ -6,18 +6,17 @@ import '../../../../core/providers/role_provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../../../shared/models/user_model.dart';
-import '../../../../shared/widgets/status_dropdown.dart';
 import '../../../../ui/primitives/primitives.dart';
 import 'enquiry_form_section.dart';
 
 /// Admin-only financial fields for the enquiry form.
+///
+/// Payment status is derived from total/advance on save; there is no dropdown.
 class EnquiryFormFinancialFields extends ConsumerWidget {
   const EnquiryFormFinancialFields({
     super.key,
     required this.totalCostController,
     required this.advancePaidController,
-    required this.selectedPaymentStatus,
-    required this.onPaymentStatusChanged,
     required this.parseDouble,
     this.quotedAmountController,
     this.quotedAt,
@@ -26,8 +25,6 @@ class EnquiryFormFinancialFields extends ConsumerWidget {
 
   final TextEditingController totalCostController;
   final TextEditingController advancePaidController;
-  final String? selectedPaymentStatus;
-  final ValueChanged<String?> onPaymentStatusChanged;
   final double? Function(String?) parseDouble;
 
   /// Amount quoted to the customer (replaces the old "Quote Sent" status).
@@ -107,23 +104,6 @@ class EnquiryFormFinancialFields extends ConsumerWidget {
               totalCostController: totalCostController,
               advancePaidController: advancePaidController,
               parseDouble: parseDouble,
-            ),
-            const SizedBox(height: kEnquiryFieldGap),
-            StatusDropdown(
-              collectionName: 'payment_statuses',
-              value: selectedPaymentStatus,
-              label: 'Payment Status',
-              onChanged: (value) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  onPaymentStatusChanged(value);
-                });
-              },
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Please select a payment status';
-                }
-                return null;
-              },
             ),
           ],
         );

@@ -462,8 +462,9 @@ class _EnquiryDetailsScreenState extends ConsumerState<EnquiryDetailsScreen> {
       context: context,
       title: 'Mark as duplicate?',
       message:
-          'This enquiry will be closed as Closed Lost (Duplicate enquiry). Its notes and '
-          'images will be added to ${customerEventSummary(target)}.',
+          'This enquiry will be closed as Closed Lost (Duplicate enquiry). Its notes, images, '
+          'history, quotes and any missing event functions will be added to '
+          '${customerEventSummary(target)}.',
       confirmText: 'Mark duplicate',
       cancelText: 'Cancel',
       isDestructive: true,
@@ -471,14 +472,11 @@ class _EnquiryDetailsScreenState extends ConsumerState<EnquiryDetailsScreen> {
     );
     if (!confirmed || !mounted) return;
 
-    final user = ref.read(currentUserWithFirestoreProvider).valueOrNull;
-    if (user == null) return;
-
     setState(() => _isUpdatingStatus = true);
     try {
       await ref
           .read(enquiryMergeServiceProvider)
-          .markAsDuplicate(sourceId: widget.enquiryId, targetId: target.id, userId: user.uid);
+          .markAsDuplicate(sourceId: widget.enquiryId, targetId: target.id);
       ref.invalidate(customerOtherEventsProvider);
       if (!mounted) return;
       messenger.showSnackBar(

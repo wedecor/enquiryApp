@@ -232,7 +232,8 @@ class FirestoreService {
   /// - [source]: Source of the enquiry (Website, Phone, Walk-in, etc.)
   /// - [totalCost]: Total estimated cost (optional, admin only)
   /// - [advancePaid]: Amount of advance payment received (optional, admin only)
-  /// - [paymentStatus]: Current payment status (optional, defaults to "Pending")
+  /// - [paymentStatus]: Payment status derived from the amounts (optional; omitted
+  ///   when null — no total means no payment status)
   /// - [assignedTo]: UID of the user assigned to handle the enquiry (optional)
   ///
   /// Returns a [Future<String>] containing the ID of the created enquiry.
@@ -333,9 +334,11 @@ class FirestoreService {
       if (statusLabel != null) 'statusLabel': statusLabel,
       'eventTypeValue': eventType,
       if (eventTypeLabel != null) 'eventTypeLabel': eventTypeLabel,
-      'paymentStatus': paymentStatus ?? 'pending',
-      'paymentStatusValue': paymentStatus ?? 'pending',
-      if (paymentStatusLabel != null) 'paymentStatusLabel': paymentStatusLabel,
+      if (paymentStatus != null) ...{
+        'paymentStatus': paymentStatus,
+        'paymentStatusValue': paymentStatus,
+        if (paymentStatusLabel != null) 'paymentStatusLabel': paymentStatusLabel,
+      },
       'totalCost': totalCost,
       'advancePaid': advancePaid,
       'assignedTo': assignedTo,

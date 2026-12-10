@@ -4,7 +4,7 @@ import { logger } from "firebase-functions/v2";
 /** Max docs per Firestore batch write. */
 const BATCH_LIMIT = 400;
 
-export type SkipReminderReason = "opted_out" | "enquiry_deleted" | "cancelled";
+export type SkipReminderReason = "opted_out" | "enquiry_deleted" | "cancelled" | "merged";
 
 /**
  * Marks pending `reminders` docs skipped. Filter by phoneNormalized and/or

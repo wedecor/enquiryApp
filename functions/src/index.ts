@@ -669,6 +669,7 @@ export { onEnquiryWrittenFollowUp, followUpReminders } from "./followUps";
 export { onEnquiryWrittenReassignReminders } from "./reassignReminders";
 export { uncontactedLeadAlerts } from "./uncontactedLeads";
 export { approvedOnDate } from "./bookings";
+export { mergeDuplicateEnquiry } from "./mergeDuplicates";
 export { placesAutocomplete, placeDetails } from "./places";
 export {
   scheduleReengagements,
