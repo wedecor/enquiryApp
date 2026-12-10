@@ -8,10 +8,7 @@ part 'user_settings.g.dart';
 class UserSettings with _$UserSettings {
   const factory UserSettings({
     @Default('system') String theme,
-    @Default('en') String language,
-    @Default('Asia/Kolkata') String timezone,
     @Default(DashboardSettings()) DashboardSettings dashboard,
-    @Default(NotificationSettings()) NotificationSettings notifications,
     DateTime? updatedAt,
   }) = _UserSettings;
 
@@ -64,29 +61,4 @@ class ColumnSettings with _$ColumnSettings {
   }) = _ColumnSettings;
 
   factory ColumnSettings.fromJson(Map<String, dynamic> json) => _$ColumnSettingsFromJson(json);
-}
-
-@freezed
-class NotificationSettings with _$NotificationSettings {
-  const factory NotificationSettings({
-    @Default(true) bool pushEnabled,
-    @Default(false) bool emailEnabled,
-    @Default(NotificationChannels()) NotificationChannels channels,
-  }) = _NotificationSettings;
-
-  factory NotificationSettings.fromJson(Map<String, dynamic> json) =>
-      _$NotificationSettingsFromJson(json);
-}
-
-@freezed
-class NotificationChannels with _$NotificationChannels {
-  const factory NotificationChannels({
-    @Default(true) bool assignment,
-    @Default(true) bool statusChange,
-    @Default(true) bool payment,
-    @Default(true) bool reminders,
-  }) = _NotificationChannels;
-
-  factory NotificationChannels.fromJson(Map<String, dynamic> json) =>
-      _$NotificationChannelsFromJson(json);
 }

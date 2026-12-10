@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/logging/logger.dart';
 import '../../../core/utils/phone_normalizer.dart';
+import '../../reengagement/domain/occasion_reminder.dart' show IstDate;
 
 /// Contact basics of a customer, taken from their most recent enquiry.
 class CustomerSummary {
@@ -92,6 +93,28 @@ CustomerEvent? priorActiveAssigneeEvent(Iterable<CustomerEvent> events) {
     if (uid != null && uid.isNotEmpty && event.assigneeActive) return event;
   }
   return null;
+}
+
+/// Device-contact date on edit: the customer's next upcoming event (today or later,
+/// IST) across [thisEnquiryDate] and their other open enquiries; when none is
+/// upcoming, [thisEnquiryDate].
+DateTime? nextUpcomingContactDate({
+  required DateTime? thisEnquiryDate,
+  required Iterable<CustomerEvent> otherEvents,
+  required DateTime now,
+}) {
+  final todayStart = IstDate.todayStart(now);
+  DateTime? best;
+  void consider(DateTime? date) {
+    if (date == null || date.year <= 1971 || date.isBefore(todayStart)) return;
+    if (best == null || date.isBefore(best!)) best = date;
+  }
+
+  consider(thisEnquiryDate);
+  for (final event in otherEvents) {
+    if (event.isOpen) consider(event.eventDate);
+  }
+  return best ?? thisEnquiryDate;
 }
 
 /// Result of the `lookupCustomer` callable.

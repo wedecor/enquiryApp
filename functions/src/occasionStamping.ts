@@ -1,5 +1,5 @@
 import { logger } from "firebase-functions/v2";
-import { Timestamp } from "firebase-admin/firestore";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { normalizePhone } from "./customers";
 import { occasionEventOf } from "./eventFunctions";
 import { OccasionStamp, StampSource, computeOccasionStamps } from "./reengagementLogic";
@@ -52,12 +52,13 @@ export function toStampSource(
   };
 }
 
-/** Firestore fields for a stamp. */
+/** Firestore fields for a stamp (with `updatedAt`, so incremental caches see it). */
 export function stampFields(stamp: OccasionStamp): Record<string, unknown> {
   return {
     occasionKind: stamp.occasionKind,
     occasionDate: Timestamp.fromDate(stamp.occasionDate),
     occasionMonthDay: stamp.occasionMonthDay,
+    updatedAt: FieldValue.serverTimestamp(),
   };
 }
 

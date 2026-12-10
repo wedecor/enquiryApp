@@ -67,10 +67,7 @@ final updateUserSettingsProvider = Provider<Future<void> Function(UserSettings)>
       throw Exception('User not authenticated - cannot save preferences');
     }
 
-    Log.d(
-      'Saving user preferences',
-      data: {'uid': uid, 'theme': settings.theme, 'language': settings.language},
-    );
+    Log.d('Saving user preferences', data: {'uid': uid, 'theme': settings.theme});
 
     final service = ref.read(userSettingsServiceProvider);
     try {

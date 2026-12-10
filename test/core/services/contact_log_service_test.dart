@@ -98,6 +98,12 @@ void main() {
       );
     });
 
+    test('promotion history keeps the real old raw status', () {
+      expect(ContactLogService.promotionOldStatus(const {'statusValue': 'enquired'}), 'enquired');
+      expect(ContactLogService.promotionOldStatus(const {'statusValue': 'New'}), 'New');
+      expect(ContactLogService.promotionOldStatus(const {'statusValue': 'new'}), 'new');
+    });
+
     test('newToInTalksFields matches promotion payload', () {
       const data = {'statusValue': 'enquired'};
       expect(

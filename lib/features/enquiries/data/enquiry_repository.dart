@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/status_vocabulary.dart';
+import '../../../core/logging/logger.dart';
 import '../../../core/providers/audit_provider.dart';
 import '../../../core/providers/notification_provider.dart';
 import '../../../core/services/audit_service.dart';
@@ -256,10 +257,54 @@ class EnquiryRepository {
     });
   }
 
+  /// Moves every enquiry in [ids] to [nextStatus] through [updateStatus] (same
+  /// stage fields, history and rules as a single change), [chunkSize] at a
+  /// time. Returns the ids that failed; the rest are done.
+  Future<List<String>> updateStatusForMany({
+    required List<String> ids,
+    required String nextStatus,
+    required String userId,
+    LostReasonChoice? lostReason,
+    int chunkSize = bulkStatusChunkSize,
+  }) {
+    return runInChunks(
+      ids,
+      chunkSize: chunkSize,
+      (id) => updateStatus(id: id, nextStatus: nextStatus, userId: userId, lostReason: lostReason),
+    );
+  }
+
   /// Create enquiry via [FirestoreService] (single write path + search indexes).
   Future<String> createEnquiry(Map<String, dynamic> data) {
     return _firestoreService.createEnquiryFromData(data);
   }
+}
+
+/// Status changes run in parallel per chunk in [EnquiryRepository.updateStatusForMany].
+const int bulkStatusChunkSize = 10;
+
+/// Runs [action] for every id, [chunkSize] in parallel at a time, and returns
+/// the ids whose action threw.
+Future<List<String>> runInChunks(
+  List<String> ids,
+  Future<void> Function(String id) action, {
+  int chunkSize = bulkStatusChunkSize,
+}) async {
+  final failed = <String>[];
+  for (var start = 0; start < ids.length; start += chunkSize) {
+    final chunk = ids.sublist(start, (start + chunkSize).clamp(0, ids.length));
+    await Future.wait(
+      chunk.map((id) async {
+        try {
+          await action(id);
+        } catch (e) {
+          Log.w('bulk_status_change_failed', data: {'enquiryId': id, 'error': e.toString()});
+          failed.add(id);
+        }
+      }),
+    );
+  }
+  return failed;
 }
 
 /// Thrown by [EnquiryRepository.updateStatus] when approving an enquiry whose

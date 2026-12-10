@@ -157,7 +157,7 @@ class QuotationsRepository {
           _audit.newHistoryRef(enquiryId),
           _audit.buildHistoryEntry(
             fieldChanged: 'statusValue',
-            oldValue: rawStatus ?? EnquiryStatus.newEnquiry.value,
+            oldValue: ContactLogService.promotionOldStatus(enquiryData),
             newValue: EnquiryStatus.inTalks.value,
           ),
         );

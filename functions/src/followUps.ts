@@ -80,7 +80,7 @@ function applyUpdate(
   ref: FirebaseFirestore.DocumentReference,
   update: FollowUpUpdate,
 ): void {
-  tx.update(ref, update.fields);
+  tx.update(ref, { ...update.fields, updatedAt: FieldValue.serverTimestamp() });
   if (update.history) tx.set(ref.collection("history").doc(), historyDoc(update.history));
 }
 

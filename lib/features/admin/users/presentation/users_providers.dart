@@ -108,10 +108,10 @@ class UserFormController extends StateNotifier<AsyncValue<void>> {
     }
   }
 
-  Future<void> toggleActive(String uid, bool active) async {
+  Future<void> toggleActive(String uid, bool active, {DeactivationReassign? reassign}) async {
     state = const AsyncValue.loading();
     try {
-      await _repository.toggleActive(uid, active);
+      await _repository.toggleActive(uid, active, reassign: reassign);
       state = const AsyncValue.data(null);
     } catch (error, stackTrace) {
       state = AsyncValue.error(error, stackTrace);

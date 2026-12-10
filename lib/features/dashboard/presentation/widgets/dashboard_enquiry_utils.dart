@@ -277,6 +277,15 @@ bool isFollowUpDue(Map<String, dynamic> enquiryData, DateTime now, {bool include
   return days >= 0 && days <= kFollowUpWindowDays;
 }
 
+/// New / In Talks enquiry whose every function day is before today (IST).
+/// Undated enquiries are never past-dated.
+bool isPastDatedOpenEnquiry(Map<String, dynamic> enquiryData, DateTime now) {
+  if (enquiryData['mergedInto'] != null || enquiryData['deletedAt'] != null) return false;
+  if (!_isFollowUpPipelineStatus(enquiryData['statusValue'] as String?)) return false;
+  return functionsOf(enquiryData).isNotEmpty &&
+      earliestUpcomingFollowUpDay(enquiryData, now) == null;
+}
+
 /// Alias kept for older call sites / tests.
 bool shouldShowReminder(Map<String, dynamic> enquiryData, DateTime now) =>
     isFollowUpDue(enquiryData, now);

@@ -59,8 +59,6 @@ class UserSettingsService {
       safeLog('user_settings_update_attempt', {
         'uid': uid,
         'theme': settings.theme,
-        'language': settings.language,
-        'timezone': settings.timezone,
         'docPath': 'users/$uid/settings/preferences',
       });
 
@@ -73,7 +71,6 @@ class UserSettingsService {
       safeLog('user_settings_updated', {
         'uid': uid,
         'theme': settings.theme,
-        'language': settings.language,
         'method': 'firestore_and_local',
       });
     } catch (e, stackTrace) {

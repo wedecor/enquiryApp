@@ -8,6 +8,7 @@ import { getAuth } from "firebase-admin/auth";
 // Removed deprecated config import for Firebase Functions v2
 import { createEmailTransporter, getSmtpFromAddress, SMTP_SECRET_NAMES } from "./smtp";
 import { isActiveUserData } from "./auth";
+import { loadReassignTarget, parseReassignTo, reassignOpenEnquiries } from "./reassignOnDeactivate";
 
 setGlobalOptions({
   region: "asia-south1",
@@ -455,15 +456,20 @@ type AdminUpdateUserRequest = {
   phone?: string | null;
   role?: 'admin' | 'staff';
   isActive?: boolean;
+  /** With isActive:false — new owner of the user's open enquiries (uid), or null = unassigned. */
+  reassignTo?: string | null;
 };
+
+type AdminUpdateUserResponse = { ok: true; reassigned?: number };
 
 /**
  * Admin-only user edit (name / phone / role / active). Enforces:
  * - caller is an active admin and cannot change their own role or active status;
  * - at least one active admin always remains;
- * - deactivation also disables Auth, revokes sessions and removes FCM tokens.
+ * - deactivation also disables Auth, revokes sessions and removes FCM tokens,
+ *   and with `reassignTo` hands the user's open enquiries to someone else.
  */
-export const adminUpdateUser = onCall<AdminUpdateUserRequest, Promise<{ ok: true }>>(
+export const adminUpdateUser = onCall<AdminUpdateUserRequest, Promise<AdminUpdateUserResponse>>(
   {
     cors: true,
     region: "asia-south1",
@@ -522,12 +528,15 @@ export const adminUpdateUser = onCall<AdminUpdateUserRequest, Promise<{ ok: true
       updates.isActive = input.isActive;
     }
 
+    const reassignTo = parseReassignTo(input.reassignTo, { uid, deactivating: input.isActive === false });
+
     if (Object.keys(updates).length === 0 && Object.keys(privateUpdates).length === 0) {
       throw new HttpsError('invalid-argument', 'No changes provided');
     }
 
     const db = getFirestore();
     const userRef = db.collection('users').doc(uid);
+    const reassignTarget = reassignTo === undefined ? undefined : await loadReassignTarget(db, reassignTo);
 
     const before = await db.runTransaction(async (tx: Transaction) => {
       const snap = await tx.get(userRef);
@@ -650,14 +659,32 @@ export const adminUpdateUser = onCall<AdminUpdateUserRequest, Promise<{ ok: true
       }
     }
 
+    let reassigned: number | undefined;
+    if (reassignTarget !== undefined) {
+      try {
+        const result = await reassignOpenEnquiries(db, uid, reassignTarget, {
+          uid: callerUid,
+          email: (request.auth?.token?.email as string | undefined) ?? null,
+        });
+        reassigned = result.reassigned;
+      } catch (error: any) {
+        logger.error('adminUpdateUser: reassigning open enquiries failed', { uid, error: error?.message });
+        throw new HttpsError(
+          'internal',
+          'User deactivated, but their open enquiries could not be reassigned. Please try again.'
+        );
+      }
+    }
+
     logger.info('adminUpdateUser completed', {
       uid,
       by: callerUid,
       fields: Object.keys(updates),
       wasActive: before.currentlyActive,
+      reassigned,
     });
 
-    return { ok: true as const };
+    return { ok: true as const, ...(reassigned !== undefined ? { reassigned } : {}) };
   }
 );
 
@@ -670,6 +697,7 @@ export { onEnquiryWrittenReassignReminders } from "./reassignReminders";
 export { uncontactedLeadAlerts } from "./uncontactedLeads";
 export { approvedOnDate } from "./bookings";
 export { mergeDuplicateEnquiry } from "./mergeDuplicates";
+export { searchEnquiries } from "./searchEnquiries";
 export { placesAutocomplete, placeDetails } from "./places";
 export {
   scheduleReengagements,

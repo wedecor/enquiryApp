@@ -1425,16 +1425,28 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
         w(EnquiryEditField.eventDate) ||
         functionsWritten;
     if (mounted && contactChanged) {
+      final contactPhone = w(EnquiryEditField.phone)
+          ? newCustomerPhone
+          : ((oldEnquiryData['customerPhone'] as String?) ?? '');
+      final lookupService = ref.read(customerLookupServiceProvider);
       await WhatsAppContacts.saveCustomerIfNeeded(
         context: context,
         customerName: w(EnquiryEditField.name)
             ? newCustomerName
             : tidyPersonName((oldEnquiryData['customerName'] as String?) ?? ''),
-        customerPhone: w(EnquiryEditField.phone)
-            ? newCustomerPhone
-            : ((oldEnquiryData['customerPhone'] as String?) ?? ''),
+        customerPhone: contactPhone,
         whatsappPhone: _currentWhatsapp,
-        eventDate: effectiveEventDate,
+        resolveEventDate: () async {
+          final others = await lookupService.lookupOrNull(
+            contactPhone,
+            excludeEnquiryId: widget.enquiryId,
+          );
+          return nextUpcomingContactDate(
+            thisEnquiryDate: effectiveEventDate,
+            otherEvents: others?.events ?? const [],
+            now: DateTime.now(),
+          );
+        },
         updateExisting: true,
       );
     }

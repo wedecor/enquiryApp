@@ -89,7 +89,7 @@ class ContactLogService {
         if (promote.isNotEmpty) {
           tx.set(enquiryRef.collection('history').doc(), {
             'field_changed': 'statusValue',
-            'old_value': data['statusValue'] ?? EnquiryStatus.newEnquiry.value,
+            'old_value': promotionOldStatus(data),
             'new_value': EnquiryStatus.inTalks.value,
             'user_id': uid,
             'timestamp': FieldValue.serverTimestamp(),
@@ -153,6 +153,13 @@ class ContactLogService {
       'status': FieldValue.delete(),
       'status_slug': FieldValue.delete(),
     };
+  }
+
+  /// History `old_value` for a New → In Talks promotion: the stored raw value
+  /// (a legacy `enquired` stays `enquired`), never a hard-coded `new`.
+  static String promotionOldStatus(Map<String, dynamic> enquiryData) {
+    final raw = enquiryData['statusValue'];
+    return raw is String && raw.isNotEmpty ? raw : EnquiryStatus.newEnquiry.value;
   }
 
   /// Call / WhatsApp / Follow Up reminder WhatsApp on a **New** enquiry → In Talks.

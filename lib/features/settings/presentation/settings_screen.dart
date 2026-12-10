@@ -9,7 +9,6 @@ import '../../../shared/models/user_model.dart';
 import 'tabs/account_tab.dart';
 import 'tabs/admin_tab.dart';
 import 'tabs/dashboard_defaults_tab.dart';
-import 'tabs/notifications_tab.dart';
 import 'tabs/preferences_tab.dart';
 import 'tabs/privacy_tab.dart';
 import '../../../ui/components/glass_page_scaffold.dart';
@@ -31,7 +30,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with TickerProv
   static const _baseSegments = [
     GlassSegment('Account', icon: Icons.person_outline_rounded),
     GlassSegment('Preferences', icon: Icons.tune_rounded),
-    GlassSegment('Notifications', icon: Icons.notifications_none_rounded),
     GlassSegment('Dashboard', icon: Icons.space_dashboard_outlined),
     GlassSegment('Privacy', icon: Icons.privacy_tip_outlined),
   ];
@@ -41,8 +39,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with TickerProv
   @override
   void initState() {
     super.initState();
-    // Start with base (non-admin) tab count; upgraded to 6 once role resolves.
-    _tabController = TabController(length: 5, vsync: this);
+    // Start with base (non-admin) tab count; upgraded once role resolves.
+    _tabController = TabController(length: _baseSegments.length, vsync: this);
   }
 
   @override
@@ -93,13 +91,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with TickerProv
   }
 
   Widget _buildSettingsScreen(BuildContext context, bool isAdmin) {
-    const baseTabViews = [
-      AccountTab(),
-      PreferencesTab(),
-      NotificationsTab(),
-      DashboardDefaultsTab(),
-      PrivacyTab(),
-    ];
+    const baseTabViews = [AccountTab(), PreferencesTab(), DashboardDefaultsTab(), PrivacyTab()];
 
     final segments = isAdmin ? [..._baseSegments, _adminSegment] : _baseSegments;
     final tabViews = isAdmin ? [...baseTabViews, const AdminTab()] : baseTabViews;

@@ -7,8 +7,10 @@ import '../../../../core/theme/tokens.dart';
 import '../../../../services/dropdown_lookup.dart';
 import '../../../../ui/primitives/primitives.dart';
 import '../../../enquiries/filters/filters_controller.dart';
+import '../../../enquiries/presentation/widgets/list/older_search_results.dart';
 import '../dashboard_providers.dart';
 import '../dashboard_scope.dart';
+import '../screens/past_dated_enquiries_screen.dart';
 import 'dashboard_empty_enquiries.dart';
 import 'dashboard_enquiry_list_row.dart';
 import 'dashboard_enquiry_tab_actions.dart';
@@ -116,6 +118,23 @@ class _DashboardEnquiriesTabState extends ConsumerState<DashboardEnquiriesTab> {
           .toList();
     }
 
+    final dropdownLookup = ref
+        .watch(dropdownLookupProvider)
+        .maybeWhen(data: (value) => value, orElse: () => null);
+    // Server hits this tab's live feed doesn't hold (e.g. closed beyond the cap).
+    final olderResults = SliverToBoxAdapter(
+      child: OlderSearchResults(
+        query: searchQuery,
+        shownIds: {for (final doc in allForTab) doc.id},
+        dropdownLookup: dropdownLookup,
+        showAssignee: isAdmin,
+        include: (data) {
+          if (showUnassigned) return enquiryIsUnassigned(data);
+          return mineUid == null || data['assignedTo'] == mineUid;
+        },
+      ),
+    );
+
     if (rawEnquiries.isEmpty && unassignedNewCount == 0) {
       return [
         _centeredContentSliver(
@@ -125,6 +144,7 @@ class _DashboardEnquiriesTabState extends ConsumerState<DashboardEnquiriesTab> {
             onClearSearch: searchQuery.isNotEmpty ? onClearSearch : null,
           ),
         ),
+        olderResults,
       ];
     }
 
@@ -148,19 +168,36 @@ class _DashboardEnquiriesTabState extends ConsumerState<DashboardEnquiriesTab> {
             onClearSearch: onClearSearch,
           ),
         ),
+        olderResults,
       ];
     }
 
+    final isReminderTab = status == 'reminders';
+    final pastDatedCount = isAdmin && isReminderTab && searchQuery.isEmpty
+        ? rawEnquiries
+              .where((doc) => isPastDatedOpenEnquiry(doc.data() as Map<String, dynamic>, now))
+              .length
+        : 0;
+    final userId = this.userId;
+    final pastDatedBanner = pastDatedCount > 0 && userId != null
+        ? SliverToBoxAdapter(
+            child: PastDatedEnquiriesBanner(
+              count: pastDatedCount,
+              onReview: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => PastDatedEnquiriesScreen(viewerUid: userId, assigneeId: mineUid),
+                ),
+              ),
+            ),
+          )
+        : null;
+
     if (filteredEnquiries.isEmpty && unassignedNewCount == 0) {
-      return [_centeredContentSliver(DashboardEmptyEnquiries(status: status))];
+      return [?pastDatedBanner, _centeredContentSliver(DashboardEmptyEnquiries(status: status))];
     }
 
-    final dropdownLookup = ref
-        .watch(dropdownLookupProvider)
-        .maybeWhen(data: (value) => value, orElse: () => null);
-    final isReminderTab = status == 'reminders';
-
     return [
+      ?pastDatedBanner,
       if (unassignedNewCount > 0)
         SliverToBoxAdapter(
           child: Padding(
@@ -214,6 +251,7 @@ class _DashboardEnquiriesTabState extends ConsumerState<DashboardEnquiriesTab> {
             return index < _staggeredRows ? StaggerIn(index: index, child: row) : row;
           }, childCount: filteredEnquiries.length),
         ),
+      olderResults,
       const SliverToBoxAdapter(child: SizedBox(height: _bottomClearance)),
     ];
   }

@@ -2,7 +2,16 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 
 import '../../../../core/logging/logger.dart';
+import '../../../../core/services/firestore_service.dart' show EnquiryScope, FirestoreService;
 import '../domain/user_model.dart';
+
+/// What happens to a deactivated user's open enquiries: moved to [to], or
+/// left unassigned when [to] is null.
+class DeactivationReassign {
+  const DeactivationReassign(this.to);
+
+  final String? to;
+}
 
 class UsersRepository {
   UsersRepository(this._firestore);
@@ -84,7 +93,8 @@ class UsersRepository {
   /// Updates a user through the `adminUpdateUser` callable (asia-south1).
   ///
   /// [changes] may contain only `name`, `phone`, `role` and `isActive` (phone is
-  /// stored in the private profile by the function). The
+  /// stored in the private profile by the function), plus `reassignTo` (uid or
+  /// null) alongside `isActive: false` to move the user's open enquiries. The
   /// function validates the caller (active admin), blocks self role/status
   /// changes and removing the last active admin, syncs Firebase Auth and FCM
   /// tokens on deactivation, and writes the audit trail. Throws
@@ -96,8 +106,28 @@ class UsersRepository {
   }
 
   /// Activates or deactivates a user via [adminUpdateUser].
-  Future<void> toggleActive(String uid, bool active) {
-    return adminUpdateUser(uid, {'isActive': active});
+  ///
+  /// When deactivating, [reassign] hands the user's open enquiries to
+  /// `reassign.to` (a uid, or null to leave them unassigned).
+  Future<void> toggleActive(String uid, bool active, {DeactivationReassign? reassign}) {
+    return adminUpdateUser(uid, {
+      'isActive': active,
+      if (!active && reassign != null) 'reassignTo': reassign.to,
+    });
+  }
+
+  /// Open (New / In Talks / Approved) enquiries assigned to [uid].
+  Future<int> countOpenEnquiriesAssignedTo(String uid) async {
+    final snap = await _firestore
+        .collection('enquiries')
+        .where('assignedTo', isEqualTo: uid)
+        .where(
+          'statusValue',
+          whereIn: FirestoreService.rawStatusValuesForScope(EnquiryScope.active),
+        )
+        .count()
+        .get();
+    return snap.count ?? 0;
   }
 
   /// Get user by UID
