@@ -92,6 +92,28 @@
       }
     },
     {
+      "id": "callback_outside_window",
+      "expectDue": true,
+      "expectPush": true,
+      "data": {
+        "statusValue": "in_talks",
+        "eventDate": "2026-11-30T00:00:00+05:30",
+        "followUpDueAt": "2026-11-07T10:00:00+05:30",
+        "followUpReason": "callback"
+      }
+    },
+    {
+      "id": "manual_outside_window",
+      "expectDue": true,
+      "expectPush": true,
+      "data": {
+        "statusValue": "new",
+        "eventDate": "2026-12-01T00:00:00+05:30",
+        "followUpDueAt": "2026-11-06T18:00:00+05:30",
+        "followUpReason": "manual"
+      }
+    },
+    {
       "id": "past_event_review",
       "expectDue": true,
       "expectPush": false,

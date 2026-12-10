@@ -234,8 +234,11 @@ bool isFollowUpDue(Map<String, dynamic> enquiryData, DateTime now, {bool include
   if (!_isFollowUpPipelineStatus(enquiryData['statusValue'] as String?)) return false;
   if (!isOutsideQuietWindow(enquiryData, now)) return false;
 
+  // Manual / callback reschedule: hidden until due; once due, ignore the 10-day window.
   final manualDue = parseEnquiryDateTime(enquiryData['followUpDueAt']);
   if (manualDue != null && manualDue.isAfter(now)) return false;
+  final reason = enquiryData['followUpReason'] as String?;
+  if (manualDue != null && (reason == 'callback' || reason == 'manual')) return true;
 
   if (_isPastEventFollowUp(enquiryData)) return includePastEvent;
 

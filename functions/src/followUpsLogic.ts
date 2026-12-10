@@ -424,9 +424,11 @@ export function isFollowUpDue(
   if (status !== "new" && status !== "in_talks") return false;
   if (!isOutsideQuietWindow(data, now)) return false;
 
-  // Manual / callback reschedule: hidden until the stored due time.
+  // Manual / callback reschedule: hidden until due; once due, ignore the 10-day window.
   const manualDue = toDate(data.followUpDueAt);
   if (manualDue && manualDue.getTime() > now.getTime()) return false;
+  const reason = str(data.followUpReason);
+  if (manualDue && (reason === "callback" || reason === "manual")) return true;
 
   if (isPastEventFollowUp(data)) return includePastEvent;
 
