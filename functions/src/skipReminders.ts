@@ -45,3 +45,39 @@ export async function skipPendingReminders(
   logger.info("skipPendingReminders", { reason, phone, enquiryId, skipped });
   return skipped;
 }
+
+/**
+ * After an enquiry is reassigned, pending yearly-reminder docs for that enquiry
+ * follow the new assignee (or become unassigned when [newAssignee] is null).
+ */
+export async function movePendingRemindersAssignee(
+  db: FirebaseFirestore.Firestore,
+  enquiryId: string,
+  newAssignee: string | null,
+): Promise<number> {
+  const id = enquiryId.trim();
+  if (!id) return 0;
+
+  const snap = await db
+    .collection("reminders")
+    .where("enquiryId", "==", id)
+    .where("status", "==", "pending")
+    .get();
+  if (snap.empty) return 0;
+
+  let moved = 0;
+  for (let i = 0; i < snap.docs.length; i += BATCH_LIMIT) {
+    const chunk = snap.docs.slice(i, i + BATCH_LIMIT);
+    const batch = db.batch();
+    for (const doc of chunk) {
+      batch.update(doc.ref, {
+        assignedTo: newAssignee,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    await batch.commit();
+    moved += chunk.length;
+  }
+  logger.info("movePendingRemindersAssignee", { enquiryId: id, newAssignee, moved });
+  return moved;
+}

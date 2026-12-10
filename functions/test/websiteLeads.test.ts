@@ -160,6 +160,32 @@ describe("websiteLead + lookupCustomer (emulator)", { skip: !hasEmulator }, () =
     assert.equal((await inbox(db, "staffOff")).length, 0);
   });
 
+  it("repeat customer with active prior assignee uses them instead of default", async () => {
+    await db.collection("enquiries").doc("prior-1").set({
+      phoneNormalized: "9876543210",
+      assignedTo: "staff2",
+      createdAt: new Date("2026-10-01T00:00:00Z"),
+      statusValue: "completed",
+    });
+    const res = await handleWebsiteLead(db, payload({ externalId: "lead-repeat-handler" }), NOW);
+    assert.equal(res.status, 201);
+    const doc = await db.collection("enquiries").doc("web_lead-repeat-handler").get();
+    assert.equal(doc.get("assignedTo"), "staff2");
+  });
+
+  it("repeat customer with inactive prior assignee falls back to default", async () => {
+    await db.collection("enquiries").doc("prior-off").set({
+      phoneNormalized: "9876543210",
+      assignedTo: "staffOff",
+      createdAt: new Date("2026-10-01T00:00:00Z"),
+      statusValue: "completed",
+    });
+    const res = await handleWebsiteLead(db, payload({ externalId: "lead-repeat-fallback" }), NOW);
+    assert.equal(res.status, 201);
+    const doc = await db.collection("enquiries").doc("web_lead-repeat-fallback").get();
+    assert.equal(doc.get("assignedTo"), "staff1");
+  });
+
   it("(15) website integration: attribution, assignee, admin + assignee notifications, validation", async () => {
     const bad = await handleWebsiteLead(db, payload({ date: "2026-10-01" }), NOW);
     assert.equal(bad.status, 400);

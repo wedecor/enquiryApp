@@ -64,6 +64,22 @@ describe("planEnquiryNotifications (pure)", () => {
     assert.equal(out[0].title, "Enquiry Assigned to You");
   });
 
+  it("auto-assign self: assignee is actor → no self push; other admins still notified", () => {
+    const out = planEnquiryNotifications({
+      event: "assigned",
+      actorUid: "admin1",
+      enquiryId: "e1",
+      enquiry: { ...enquiry, assignedTo: "admin1" },
+      admins,
+      assignee: admins[0],
+      oldStatus: null,
+      notifyAdmins: true,
+      notifyAssignee: true,
+    });
+    assert.ok(!out.some((n) => n.uid === "admin1"));
+    assert.ok(out.some((n) => n.uid === "admin2"));
+  });
+
   it("an admin assignee gets one push, not two", () => {
     const out = planEnquiryNotifications({
       event: "updated", actorUid: "staff1", enquiryId: "e1", enquiry: { ...enquiry, assignedTo: "admin2" },

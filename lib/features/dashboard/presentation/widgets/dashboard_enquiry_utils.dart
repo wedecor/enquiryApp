@@ -14,6 +14,10 @@ const int kFollowUpWindowDays = 10;
 /// Must match `FOLLOW_UP_QUIET_HOURS` in `functions/src/followUpsLogic.ts`.
 const int kFollowUpQuietHours = 48;
 
+/// Days before first function for the pre-event confirm task.
+/// Must match `PRE_EVENT_CONFIRM_DAYS` in `functions/src/followUpsLogic.ts`.
+const int kPreEventConfirmDays = 2;
+
 @Deprecated('Use kFollowUpWindowDays')
 const int kFollowUpLeadDays = kFollowUpWindowDays;
 
@@ -224,13 +228,37 @@ bool isOutsideQuietWindow(Map<String, dynamic> enquiryData, DateTime now) {
   return true;
 }
 
+/// Approved booking due for "Confirm timing & venue" two IST days before the
+/// first function. Matches `isPreEventConfirmDue` in followUpsLogic.ts.
+bool isPreEventConfirmDue(Map<String, dynamic> enquiryData, DateTime now) {
+  if (enquiryData['mergedInto'] != null) return false;
+  if (EnquiryStatus.fromValue(enquiryData['statusValue'] as String?) != EnquiryStatus.approved) {
+    return false;
+  }
+  if (!isOutsideQuietWindow(enquiryData, now)) return false;
+  final upcoming = earliestUpcomingFollowUpDay(enquiryData, now);
+  if (upcoming == null) return false;
+  final days = upcoming.difference(_istCalendarDay(now)).inDays;
+  if (days != kPreEventConfirmDays) return false;
+  final approvedAt = parseEnquiryDateTime(enquiryData['approvedAt']);
+  if (approvedAt != null) {
+    final approvedDaysBefore = upcoming.difference(_istCalendarDay(approvedAt)).inDays;
+    if (approvedDaysBefore < kPreEventConfirmDays) return false;
+  }
+  return true;
+}
+
 /// Shared Follow Up tab / Today counter rule. Matches
 /// `isFollowUpDue` in `functions/src/followUpsLogic.ts`.
 ///
 /// Past-event open enquiries are included (with the quiet window) until closed.
 /// Pass [includePastEvent]: false only for server-side push filtering.
+/// Approved pre-event confirm (today+2) is always included when due.
 bool isFollowUpDue(Map<String, dynamic> enquiryData, DateTime now, {bool includePastEvent = true}) {
   if (enquiryData['mergedInto'] != null) return false;
+
+  if (isPreEventConfirmDue(enquiryData, now)) return true;
+
   if (!_isFollowUpPipelineStatus(enquiryData['statusValue'] as String?)) return false;
   if (!isOutsideQuietWindow(enquiryData, now)) return false;
 

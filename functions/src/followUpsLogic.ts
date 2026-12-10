@@ -44,7 +44,10 @@ export const FOLLOW_UP_LEAD_DAYS = FOLLOW_UP_WINDOW_DAYS;
  */
 export const FOLLOW_UP_EVENT_QUERY_DAYS = 41;
 
-export type FollowUpReason = "auto" | "callback" | "manual" | "past_event";
+export type FollowUpReason = "auto" | "callback" | "manual" | "past_event" | "pre_event_confirm";
+
+/** Days before first function when the pre-event confirm task is due. */
+export const PRE_EVENT_CONFIRM_DAYS = 2;
 export type ReminderStage = "due" | "overdue";
 
 export type FollowUpConfig = {
@@ -410,8 +413,31 @@ export type FollowUpDueOptions = {
 };
 
 /**
+ * Approved booking due for a "Confirm timing & venue" call two IST days before
+ * the first function. Skipped when approved less than 2 days before the event.
+ */
+export function isPreEventConfirmDue(data: Record<string, unknown>, now: Date): boolean {
+  if (data.mergedInto) return false;
+  if (canonicalStatus(data.statusValue) !== "approved") return false;
+  if (!isOutsideQuietWindow(data, now)) return false;
+  const upcoming = earliestUpcomingFunctionDate(data, now);
+  if (!upcoming) return false;
+  const days = Math.round((istDayStart(upcoming).getTime() - istDayStart(now).getTime()) / DAY_MS);
+  if (days !== PRE_EVENT_CONFIRM_DAYS) return false;
+  const approvedAt = toDate(data.approvedAt);
+  if (approvedAt) {
+    const approvedDaysBefore = Math.round(
+      (istDayStart(upcoming).getTime() - istDayStart(approvedAt).getTime()) / DAY_MS,
+    );
+    if (approvedDaysBefore < PRE_EVENT_CONFIRM_DAYS) return false;
+  }
+  return true;
+}
+
+/**
  * Shared due rule for the Follow Up tab and the daily 10:00 IST job.
  * Past-event rows are due (with quiet window) when [includePastEvent] is true.
+ * Approved pre-event confirm (today+2) is always included when due.
  */
 export function isFollowUpDue(
   data: Record<string, unknown>,
@@ -420,6 +446,9 @@ export function isFollowUpDue(
 ): boolean {
   const includePastEvent = opts.includePastEvent !== false;
   if (data.mergedInto) return false;
+
+  if (isPreEventConfirmDue(data, now)) return true;
+
   const status = canonicalStatus(data.statusValue);
   if (status !== "new" && status !== "in_talks") return false;
   if (!isOutsideQuietWindow(data, now)) return false;
@@ -436,6 +465,27 @@ export function isFollowUpDue(
   if (!upcoming) return false;
   const days = Math.round((istDayStart(upcoming).getTime() - istDayStart(now).getTime()) / DAY_MS);
   return days >= 0 && days <= FOLLOW_UP_WINDOW_DAYS;
+}
+
+/** Push copy for the pre-event confirm task. */
+export function preEventConfirmNotificationContent(
+  enquiryId: string,
+  data: Record<string, unknown>,
+  eventDate: Date,
+): { title: string; body: string; type: string; data: Record<string, string> } {
+  const customer = str(data.customerName) ?? "Customer";
+  const dateLabel = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(eventDate);
+  return {
+    title: `Confirm with ${customer}`,
+    body: truncate(`Confirm timing & venue — event on ${dateLabel}`, 500),
+    type: "follow_up_due",
+    data: { type: "follow_up_due", enquiryId, reason: "pre_event_confirm" },
+  };
 }
 
 /** IST calendar days from today to the earliest upcoming function (null if none). */

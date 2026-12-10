@@ -19,6 +19,7 @@ void main() {
       'followUpDueAt',
       'pastEventReviewAt',
       'createdAt',
+      'approvedAt',
     ]) {
       final v = out[key];
       if (v is String) out[key] = Timestamp.fromDate(DateTime.parse(v));

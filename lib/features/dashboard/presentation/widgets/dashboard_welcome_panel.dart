@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/theme/app_theme.dart';
@@ -6,13 +7,14 @@ import '../../../../core/theme/tokens.dart';
 import '../../../../shared/models/user_model.dart';
 import '../../../../ui/primitives/primitives.dart';
 import '../../../reengagement/presentation/upcoming_occasions_section.dart';
+import '../dashboard_scope.dart';
 import 'dashboard_today_section.dart';
 
 /// Editorial dashboard hero: date eyebrow, split-weight greeting and the
 /// asymmetric metric cluster.
 ///
 /// The search bar lives in [DashboardTabBarDelegate] so it stays pinned.
-class DashboardWelcomePanel extends StatelessWidget {
+class DashboardWelcomePanel extends ConsumerWidget {
   const DashboardWelcomePanel({
     super.key,
     required this.user,
@@ -37,12 +39,14 @@ class DashboardWelcomePanel extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(dashboardScopeRestoredProvider);
     final theme = Theme.of(context);
     final now = DateTime.now();
     final todayLabel = DateFormat('EEE, d MMM yyyy').format(now);
     final firstName = (user?.name ?? '').trim().split(RegExp(r'\s+')).first;
     final hasName = firstName.isNotEmpty;
+    final mine = isAdmin && isDashboardMine(ref);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -78,6 +82,29 @@ class DashboardWelcomePanel extends StatelessWidget {
               style: theme.textTheme.headlineLarge?.copyWith(letterSpacing: -0.8, height: 1.1),
             ),
           ),
+          if (isAdmin) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: SegmentedButton<bool>(
+                showSelectedIcon: false,
+                style: SegmentedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+                segments: const [
+                  ButtonSegment(value: false, label: Text('All')),
+                  ButtonSegment(value: true, label: Text('Mine')),
+                ],
+                selected: {mine},
+                onSelectionChanged: (s) {
+                  final nextMine = s.first;
+                  setDashboardScope(ref, mine: nextMine);
+                  ref.read(dashboardShowUnassignedProvider.notifier).state = false;
+                },
+              ),
+            ),
+            const SizedBox(height: AppTokens.space3),
+          ],
           DashboardTodaySection(
             isAdmin: isAdmin,
             userId: user?.uid,

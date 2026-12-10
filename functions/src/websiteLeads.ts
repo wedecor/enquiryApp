@@ -266,6 +266,35 @@ export async function defaultAssigneeId(db: FirebaseFirestore.Firestore): Promis
   return user.exists && isActiveUser(user.data()) ? user.id : null;
 }
 
+function toCreatedAtMs(raw: unknown): number {
+  if (raw && typeof (raw as { toDate?: unknown }).toDate === "function") {
+    return (raw as { toDate: () => Date }).toDate().getTime();
+  }
+  if (raw instanceof Date) return raw.getTime();
+  return 0;
+}
+
+/**
+ * Repeat customers: prefer the most recent earlier enquiry's active assignee.
+ * Falls back to [defaultAssigneeId] when none is active / present.
+ */
+export async function resolveWebsiteAssigneeId(
+  db: FirebaseFirestore.Firestore,
+  previousDocs: FirebaseFirestore.QueryDocumentSnapshot[],
+  selfId: string,
+): Promise<string | null> {
+  const earlier = previousDocs
+    .filter((d) => d.id !== selfId)
+    .sort((a, b) => toCreatedAtMs(b.get("createdAt")) - toCreatedAtMs(a.get("createdAt")));
+  for (const doc of earlier) {
+    const uid = doc.get("assignedTo");
+    if (typeof uid !== "string" || !uid.trim() || uid.includes("/")) continue;
+    const user = await db.collection("users").doc(uid.trim()).get();
+    if (user.exists && isActiveUser(user.data())) return user.id;
+  }
+  return defaultAssigneeId(db);
+}
+
 export function secretMatches(given: string | undefined, expected: string): boolean {
   if (!given || !expected) return false;
   const a = Buffer.from(given);
@@ -375,19 +404,21 @@ export async function handleWebsiteLead(
 
   // Doc id from the website's lead id: a retried webhook can't create a second enquiry.
   const ref = db.collection("enquiries").doc(`web_${parsed.externalId}`);
-  const [eventTypes, sourceLabelText, adminIds, assignedTo, previous] = await Promise.all([
+  const [eventTypes, sourceLabelText, adminIds, previous] = await Promise.all([
     loadEventTypes(db),
     sourceLabel(db),
     activeAdminIds(db),
-    defaultAssigneeId(db),
     parsed.phoneNormalized.length === 10
-      ? db.collection("enquiries").where("phoneNormalized", "==", parsed.phoneNormalized).limit(2).get()
+      ? db.collection("enquiries").where("phoneNormalized", "==", parsed.phoneNormalized).limit(5).get()
       : Promise.resolve(null),
   ]);
   const matched = matchEventType(parsed.eventType, eventTypes);
   const eventType = matched ?? eventTypes.find((t) => t.value === OTHER_EVENT_TYPE.value) ?? OTHER_EVENT_TYPE;
   // The lead's own doc (an earlier delivery of this submission) is not a "previous" enquiry.
   const repeat = !!previous && previous.docs.some((d) => d.id !== ref.id);
+  const assignedTo = repeat && previous
+    ? await resolveWebsiteAssigneeId(db, previous.docs, ref.id)
+    : await defaultAssigneeId(db);
 
   const batch = db.batch();
   batch.create(

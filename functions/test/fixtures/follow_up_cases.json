@@ -147,6 +147,37 @@
           { "id": "b", "eventType": "wedding", "date": "2026-11-30T00:00:00+05:30" }
         ]
       }
+    },
+    {
+      "id": "pre_event_confirm_day_2",
+      "expectDue": true,
+      "expectPush": true,
+      "data": {
+        "statusValue": "approved",
+        "eventDate": "2026-11-09T00:00:00+05:30",
+        "approvedAt": "2026-10-01T10:00:00+05:30"
+      }
+    },
+    {
+      "id": "pre_event_confirm_late_approval",
+      "expectDue": false,
+      "expectPush": false,
+      "data": {
+        "statusValue": "approved",
+        "eventDate": "2026-11-09T00:00:00+05:30",
+        "approvedAt": "2026-11-08T10:00:00+05:30"
+      }
+    },
+    {
+      "id": "pre_event_confirm_quiet",
+      "expectDue": false,
+      "expectPush": false,
+      "data": {
+        "statusValue": "approved",
+        "eventDate": "2026-11-09T00:00:00+05:30",
+        "approvedAt": "2026-10-01T10:00:00+05:30",
+        "lastContactAt": "2026-11-07T10:00:00+05:30"
+      }
     }
   ]
 }

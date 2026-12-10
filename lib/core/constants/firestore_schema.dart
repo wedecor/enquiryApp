@@ -122,6 +122,9 @@ class EnquiryFields {
   static const String followUpNote = 'followUpNote';
   static const String followUpLastCompletedAt = 'followUpLastCompletedAt';
   static const String pastEventReviewAt = 'pastEventReviewAt';
+  static const String uncontactedAlert1At = 'uncontactedAlert1At';
+  static const String uncontactedAlert2At = 'uncontactedAlert2At';
+  static const String preEventConfirmNotifiedAt = 'preEventConfirmNotifiedAt';
 
   /// First thank-you / Google review ask (set when a `review_request` contact is logged).
   static const String reviewAskedAt = 'reviewAskedAt';

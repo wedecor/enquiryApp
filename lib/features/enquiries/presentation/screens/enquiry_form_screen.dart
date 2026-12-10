@@ -242,7 +242,8 @@ class _EnquiryFormScreenState extends ConsumerState<EnquiryFormScreen>
         selectedPriority: _selectedPriority,
         onPriorityChanged: (value) => setState(() => _selectedPriority = value),
         selectedAssignedTo: _selectedAssignedTo,
-        onAssignedToChanged: (value) => setState(() => _selectedAssignedTo = value),
+        onAssignedToChanged: _onAssignedToChanged,
+        handledBeforeHint: _handledBeforeHint,
         selectedSource: _selectedSource,
         onSourceChanged: (value) {
           if (value != null) setState(() => _selectedSource = value);

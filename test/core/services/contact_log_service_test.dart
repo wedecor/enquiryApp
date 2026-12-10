@@ -97,4 +97,58 @@ void main() {
       );
     });
   });
+
+  group('ContactLogService.shouldAutoAssign / autoAssignFields', () {
+    test('claims unassigned open enquiries on call or WhatsApp only', () {
+      expect(
+        ContactLogService.shouldAutoAssign(const {'statusValue': 'new'}, type: ContactType.call),
+        isTrue,
+      );
+      expect(
+        ContactLogService.shouldAutoAssign(const {
+          'statusValue': 'in_talks',
+        }, type: ContactType.whatsapp),
+        isTrue,
+      );
+      expect(
+        ContactLogService.shouldAutoAssign(const {
+          'statusValue': 'approved',
+        }, type: ContactType.call),
+        isTrue,
+      );
+      expect(
+        ContactLogService.shouldAutoAssign(const {
+          'statusValue': 'new',
+          'assignedTo': 'other',
+        }, type: ContactType.call),
+        isFalse,
+      );
+      expect(
+        ContactLogService.shouldAutoAssign(const {
+          'statusValue': 'completed',
+        }, type: ContactType.call),
+        isFalse,
+      );
+      expect(
+        ContactLogService.shouldAutoAssign(const {
+          'statusValue': 'new',
+        }, type: ContactType.reviewRequest),
+        isFalse,
+      );
+      expect(
+        ContactLogService.shouldAutoAssign(const {
+          'statusValue': 'new',
+        }, type: ContactType.reengagement),
+        isFalse,
+      );
+    });
+
+    test('autoAssignFields sets assignee + updatedBy for self-notify skip', () {
+      final fields = ContactLogService.autoAssignFields(uid: 'admin1', assigneeName: 'Ada');
+      expect(fields['assignedTo'], 'admin1');
+      expect(fields[EnquiryFields.assigneeName], 'Ada');
+      expect(fields['updatedBy'], 'admin1');
+      expect(fields.containsKey('updatedAt'), isTrue);
+    });
+  });
 }

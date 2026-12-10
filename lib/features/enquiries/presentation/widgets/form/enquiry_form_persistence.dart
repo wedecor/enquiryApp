@@ -22,6 +22,12 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
   String? _selectedPriority;
   String? _selectedPaymentStatus;
   String? _selectedAssignedTo;
+
+  /// Set when phone lookup suggests a prior handler (create mode).
+  String? _handledBeforeHint;
+
+  /// Once the admin picks an assignee manually, lookup won't overwrite it.
+  bool _assigneeTouchedByUser = false;
   String _selectedSource = 'instagram'; // default — user changes at creation
   final List<XFile> _selectedImages = [];
   final List<String> _existingImageUrls = []; // URLs from Firestore
@@ -232,13 +238,23 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     if (phoneDigitCount(text) < CustomerLookupService.minDigits) {
       _lookupDebounce?.cancel();
       _lookupPhone = null;
-      if (_customerLookup != null) setState(() => _customerLookup = null);
+      if (_customerLookup != null || _handledBeforeHint != null) {
+        setState(() {
+          _customerLookup = null;
+          _clearPriorAssigneeSuggestion();
+        });
+      }
       return;
     }
     if (normalized == _lookupPhone) return;
     _lookupDebounce?.cancel();
     // A different number: drop the previous customer's cards straight away.
-    if (_customerLookup != null) setState(() => _customerLookup = null);
+    if (_customerLookup != null || _handledBeforeHint != null) {
+      setState(() {
+        _customerLookup = null;
+        _clearPriorAssigneeSuggestion();
+      });
+    }
     _lookupDebounce = Timer(
       const Duration(milliseconds: 500),
       () => _runCustomerLookup(normalized),
@@ -259,6 +275,39 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     }
     setState(() {
       _customerLookup = (result?.isKnownCustomer ?? false) ? result : null;
+      _applyPriorAssigneeSuggestion(_customerLookup);
+    });
+  }
+
+  void _clearPriorAssigneeSuggestion() {
+    if (_assigneeTouchedByUser) {
+      _handledBeforeHint = null;
+      return;
+    }
+    if (_handledBeforeHint != null) {
+      _selectedAssignedTo = null;
+    }
+    _handledBeforeHint = null;
+  }
+
+  /// Create mode: pre-select the most recent active prior assignee.
+  void _applyPriorAssigneeSuggestion(CustomerLookupResult? lookup) {
+    if (!_isCreateMode || _assigneeTouchedByUser) return;
+    final prior = lookup == null ? null : priorActiveAssigneeEvent(lookup.events);
+    if (prior == null) {
+      _handledBeforeHint = null;
+      return;
+    }
+    _selectedAssignedTo = prior.assignedTo;
+    final name = prior.assignedToName?.trim();
+    _handledBeforeHint = (name != null && name.isNotEmpty) ? name : null;
+  }
+
+  void _onAssignedToChanged(String? value) {
+    setState(() {
+      _assigneeTouchedByUser = true;
+      _selectedAssignedTo = value;
+      _handledBeforeHint = null;
     });
   }
 

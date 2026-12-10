@@ -142,7 +142,9 @@ class DashboardEnquiryListRow extends ConsumerWidget {
       eventDateLabel: formatDateLabel(eventDate),
       eventDate: (eventDate != null && eventDate.year > 1971) ? eventDate : null,
       location: functionsLine != null ? null : location?.trim(),
-      ageLabel: formatAgeLabel(createdAt),
+      ageLabel: isReminderTab && isPreEventConfirmDue(data, now)
+          ? 'Confirm timing & venue'
+          : formatAgeLabel(createdAt),
       assigneeLabel: assigneeLabel?.trim(),
       showStatusChip: showStatus,
       locationPending: isApprovedLocationPending(

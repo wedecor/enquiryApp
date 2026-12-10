@@ -32,8 +32,10 @@ class CustomerEvent {
     required this.isOpen,
     this.eventDate,
     this.status,
+    this.assignedTo,
     this.assignedToName,
     this.assignedToMe = false,
+    this.assigneeActive = false,
     this.createdAt,
   });
 
@@ -47,11 +49,17 @@ class CustomerEvent {
   final String? status;
   final String statusLabel;
 
+  /// Assignee uid when set (for create-form pre-select).
+  final String? assignedTo;
+
   /// Assignee's display name, or null when unassigned.
   final String? assignedToName;
 
   /// True when the signed-in user is the assignee.
   final bool assignedToMe;
+
+  /// False when the assignee is missing or inactive.
+  final bool assigneeActive;
   final DateTime? createdAt;
 
   /// New, In Talks or Approved.
@@ -68,11 +76,22 @@ class CustomerEvent {
     eventDate: _date(map['eventDate']),
     status: _string(map['status']),
     statusLabel: _string(map['statusLabel']) ?? 'Unknown',
+    assignedTo: _string(map['assignedTo']),
     assignedToName: _string(map['assignedToName']),
     assignedToMe: map['assignedToMe'] == true,
+    assigneeActive: map['assigneeActive'] == true,
     createdAt: _date(map['createdAt']),
     isOpen: map['isOpen'] == true,
   );
+}
+
+/// Most recent event (list is newest-first) with an active assignee.
+CustomerEvent? priorActiveAssigneeEvent(Iterable<CustomerEvent> events) {
+  for (final event in events) {
+    final uid = event.assignedTo?.trim();
+    if (uid != null && uid.isNotEmpty && event.assigneeActive) return event;
+  }
+  return null;
 }
 
 /// Result of the `lookupCustomer` callable.

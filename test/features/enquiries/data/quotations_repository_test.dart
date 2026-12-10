@@ -135,7 +135,8 @@ void main() {
       );
     });
 
-    test('markSent promotes New (legacy enquired) → In Talks with raw history', () async {
+    test('markSent promotes New (legacy enquired) → In Talks and auto-assigns', () async {
+      await fakeDb.collection('users').doc('admin-1').set({'name': 'Admin One'});
       await fakeDb.collection(FirestoreCollections.enquiries).doc('enq-new').set({
         'statusValue': 'enquired',
         'customerName': 'Asha',
@@ -151,6 +152,8 @@ void main() {
       final enquiry = await fakeDb.collection(FirestoreCollections.enquiries).doc('enq-new').get();
       expect(enquiry.data()!['statusValue'], 'in_talks');
       expect(enquiry.data()!['statusLabel'], 'In Talks');
+      expect(enquiry.data()!['assignedTo'], 'admin-1');
+      expect(enquiry.data()!['assigneeName'], 'Admin One');
 
       final history = await fakeDb
           .collection(FirestoreCollections.enquiries)
@@ -162,9 +165,14 @@ void main() {
           .firstWhere((h) => h['field_changed'] == 'statusValue');
       expect(statusEntry['old_value'], 'enquired');
       expect(statusEntry['new_value'], 'in_talks');
+      expect(
+        history.docs.map((d) => d.data()).where((h) => h['field_changed'] == 'assignedTo'),
+        isNotEmpty,
+      );
     });
 
-    test('markSent does not change In Talks status', () async {
+    test('markSent does not change In Talks status; still claims unassigned', () async {
+      await fakeDb.collection('users').doc('admin-1').set({'name': 'Admin One'});
       await fakeDb.collection(FirestoreCollections.enquiries).doc('enq-talk').set({
         'statusValue': 'in_talks',
       });
@@ -176,12 +184,33 @@ void main() {
       await repo.markSent(enquiryId: 'enq-talk', quoteId: id, actorUid: 'admin-1');
       final enquiry = await fakeDb.collection(FirestoreCollections.enquiries).doc('enq-talk').get();
       expect(enquiry.data()!['statusValue'], 'in_talks');
+      expect(enquiry.data()!['assignedTo'], 'admin-1');
       final history = await fakeDb
           .collection(FirestoreCollections.enquiries)
           .doc('enq-talk')
           .collection('history')
           .get();
       expect(history.docs.where((d) => d.data()['field_changed'] == 'statusValue'), isEmpty);
+    });
+
+    test('markSent never overwrites an existing assignee', () async {
+      await fakeDb.collection(FirestoreCollections.enquiries).doc('enq-owned').set({
+        'statusValue': 'new',
+        'assignedTo': 'staff-9',
+        'assigneeName': 'Staff Nine',
+      });
+      final id = await repo.createDraft(
+        enquiryId: 'enq-owned',
+        actorUid: 'admin-1',
+        items: const [QuotationLineItem(description: 'Stage', unitPrice: 1000)],
+      );
+      await repo.markSent(enquiryId: 'enq-owned', quoteId: id, actorUid: 'admin-1');
+      final enquiry = await fakeDb
+          .collection(FirestoreCollections.enquiries)
+          .doc('enq-owned')
+          .get();
+      expect(enquiry.data()!['assignedTo'], 'staff-9');
+      expect(enquiry.data()!['statusValue'], 'in_talks');
     });
 
     test('deleteDraft deletes drafts, ignores missing, and rejects sent quotes', () async {

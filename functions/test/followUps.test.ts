@@ -40,7 +40,7 @@ function enquiry(over: Record<string, unknown> = {}): Record<string, unknown> {
 
 function hydrateFixtureData(raw: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { ...raw };
-  for (const key of ["eventDate", "lastContactAt", "lastReminderSentAt", "followUpDueAt", "pastEventReviewAt", "createdAt"]) {
+  for (const key of ["eventDate", "lastContactAt", "lastReminderSentAt", "followUpDueAt", "pastEventReviewAt", "createdAt", "approvedAt"]) {
     if (typeof out[key] === "string") out[key] = new Date(out[key] as string);
   }
   if (Array.isArray(out.functions)) {
@@ -158,8 +158,9 @@ describe("reminder stages when enabled (pure)", () => {
   it("ids carry the sequence", () => {
     assert.notEqual(reminderNotificationId("e", base, "due"), reminderNotificationId("e", { ...base, followUpSeq: 4 }, "due"));
   });
-  it("recipients: active assignee, else all active admins", () => {
+  it("recipients: active assignee, else all active admins (reads assignedTo at send time)", () => {
     assert.deepEqual(reminderRecipients(base, new Set(["staff1"]), ["admin1"]), ["staff1"]);
+    assert.deepEqual(reminderRecipients({ ...base, assignedTo: "staff2" }, new Set(["staff2"]), ["admin1"]), ["staff2"]);
     assert.deepEqual(reminderRecipients({ ...base, assignedTo: null }, new Set(), ["admin1", "admin2"]), ["admin1", "admin2"]);
   });
 });
