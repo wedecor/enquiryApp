@@ -63,9 +63,9 @@ void main() {
           monthlySummaryMonthProvider.overrideWith((ref) => summary.month),
           monthlySummaryProvider.overrideWith((ref) async => summary),
         ],
-        child: MediaQuery(
-          data: const MediaQueryData(disableAnimations: true),
-          child: const MaterialApp(home: MonthlySummaryScreen()),
+        child: const MediaQuery(
+          data: MediaQueryData(disableAnimations: true),
+          child: MaterialApp(home: MonthlySummaryScreen()),
         ),
       ),
     );

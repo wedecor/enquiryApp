@@ -44,20 +44,20 @@ extension SessionStateExtensions on SessionState {
   bool get isAuthenticated => when(
     unauthenticated: () => false,
     loading: (_) => false,
-    authenticated: (_, __) => true,
+    authenticated: (_, _) => true,
     unprovisioned: (_) => false,
     disabled: (_) => false,
-    error: (_, __) => false,
+    error: (_, _) => false,
   );
 
   /// Whether the user is signed in (but may not be provisioned/active)
   bool get isSignedIn => when(
     unauthenticated: () => false,
     loading: (_) => false,
-    authenticated: (_, __) => true,
+    authenticated: (_, _) => true,
     unprovisioned: (_) => true,
     disabled: (_) => true,
-    error: (_, __) => false,
+    error: (_, _) => false,
   );
 
   /// Get the current user's email if available
@@ -67,7 +67,7 @@ extension SessionStateExtensions on SessionState {
     authenticated: (user, _) => user.email,
     unprovisioned: (email) => email,
     disabled: (email) => email,
-    error: (_, __) => null,
+    error: (_, _) => null,
   );
 
   /// Get the current user's UID if authenticated
@@ -77,7 +77,7 @@ extension SessionStateExtensions on SessionState {
     authenticated: (user, _) => user.uid,
     unprovisioned: (_) => null,
     disabled: (_) => null,
-    error: (_, __) => null,
+    error: (_, _) => null,
   );
 
   /// Get the user's role if authenticated
@@ -87,6 +87,6 @@ extension SessionStateExtensions on SessionState {
     authenticated: (_, profile) => profile.role,
     unprovisioned: (_) => null,
     disabled: (_) => null,
-    error: (_, __) => null,
+    error: (_, _) => null,
   );
 }

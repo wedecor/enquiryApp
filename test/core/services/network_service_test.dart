@@ -45,9 +45,9 @@ void main() {
       });
 
       test('removeOnlineCallback removes callback', () {
-        final callback = () {
+        void callback() {
           // Callback function
-        };
+        }
 
         networkService.onOnline(callback);
         networkService.removeOnlineCallback(callback);
@@ -57,9 +57,9 @@ void main() {
       });
 
       test('removeOfflineCallback removes callback', () {
-        final callback = () {
+        void callback() {
           // Callback function
-        };
+        }
 
         networkService.onOffline(callback);
         networkService.removeOfflineCallback(callback);

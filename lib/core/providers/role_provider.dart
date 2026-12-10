@@ -202,7 +202,7 @@ final currentUserDocProvider = StreamProvider<DocumentSnapshot<Map<String, dynam
       return firestoreService.watchUser(auth.uid);
     },
     loading: () => const Stream.empty(),
-    error: (_, __) => const Stream.empty(),
+    error: (_, _) => const Stream.empty(),
   );
 });
 
@@ -212,7 +212,7 @@ final currentUserRoleProvider = Provider<String?>((ref) {
       .when(
         data: (role) => role == UserRole.admin ? 'admin' : 'staff',
         loading: () => null,
-        error: (_, __) => null,
+        error: (_, _) => null,
       );
 });
 
@@ -225,7 +225,7 @@ final currentUserDataProvider = Provider<Map<String, dynamic>?>((ref) {
           return snap.data();
         },
         loading: () => null,
-        error: (_, __) => null,
+        error: (_, _) => null,
       );
 });
 

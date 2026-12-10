@@ -159,71 +159,71 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
 
   Future<void> _exportAnalytics() async {
     final analyticsAsync = ref.read(analyticsControllerProvider);
+    if (analyticsAsync.isLoading) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Analytics data is still loading'),
+          backgroundColor: AppColorScheme.snackWarning,
+        ),
+      );
+      return;
+    }
+    if (analyticsAsync.hasError) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error: ${analyticsAsync.error}'),
+          backgroundColor: AppColorScheme.snackError,
+        ),
+      );
+      return;
+    }
+    final state = analyticsAsync.valueOrNull;
+    if (state == null) return;
 
-    analyticsAsync.when(
-      data: (state) async {
-        try {
-          if (state.kpiSummary == null) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('No analytics data to export'),
-                backgroundColor: AppColorScheme.snackWarning,
-              ),
-            );
-            return;
-          }
-
-          unawaited(
-            showDialog<void>(
-              context: context,
-              barrierDismissible: false,
-              builder: (context) => const AlertDialog(
-                content: Row(
-                  children: [
-                    CircularProgressIndicator(),
-                    SizedBox(width: AppTokens.space4),
-                    Text('Exporting analytics...'),
-                  ],
-                ),
-              ),
-            ),
-          );
-
-          await CsvExport.exportAnalyticsSummary(
-            kpiSummary: state.kpiSummary!,
-            statusBreakdown: state.statusBreakdown,
-            eventTypeBreakdown: state.eventTypeBreakdown,
-            sourceBreakdown: state.sourceBreakdown,
-            dateRange: state.filters.dateRange,
-          );
-
-          if (mounted) {
-            Navigator.of(context).pop();
-            CsvExport.showExportSuccess(context, 'analytics_summary.csv');
-          }
-        } catch (e) {
-          if (mounted) {
-            Navigator.of(context).pop();
-            CsvExport.showExportError(context, e.toString());
-          }
-        }
-      },
-      loading: () {
+    try {
+      if (state.kpiSummary == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Analytics data is still loading'),
+            content: Text('No analytics data to export'),
             backgroundColor: AppColorScheme.snackWarning,
           ),
         );
-      },
-      error: (error, stack) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error: ${error.toString()}'),
-            backgroundColor: AppColorScheme.snackError,
+        return;
+      }
+
+      unawaited(
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => const AlertDialog(
+            content: Row(
+              children: [
+                CircularProgressIndicator(),
+                SizedBox(width: AppTokens.space4),
+                Text('Exporting analytics...'),
+              ],
+            ),
           ),
-        );
-      },
-    );
+        ),
+      );
+
+      await CsvExport.exportAnalyticsSummary(
+        kpiSummary: state.kpiSummary!,
+        statusBreakdown: state.statusBreakdown,
+        eventTypeBreakdown: state.eventTypeBreakdown,
+        sourceBreakdown: state.sourceBreakdown,
+        dateRange: state.filters.dateRange,
+      );
+
+      if (mounted) {
+        Navigator.of(context).pop();
+        CsvExport.showExportSuccess(context, 'analytics_summary.csv');
+      }
+    } catch (e) {
+      if (mounted) {
+        Navigator.of(context).pop();
+        CsvExport.showExportError(context, e.toString());
+      }
+    }
   }
 }

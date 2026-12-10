@@ -17,6 +17,9 @@ analyzer:
     - scripts/**
     - tool/**
     - lib/legacy/**
+    # Generated Riverpod / Freezed / json_serializable — regenerate rather than hand-edit
+    - "**/*.g.dart"
+    - "**/*.freezed.dart"
   errors:
     # Treat true problems as errors
     missing_required_param: error
@@ -31,6 +34,8 @@ analyzer:
     avoid_print: error
     prefer_const_constructors: warning
     prefer_const_literals_to_create_immutables: warning
+    # mocktail mocks of cloud_firestore sealed types (Query, DocumentSnapshot, …)
+    subtype_of_sealed_class: ignore
 
 linter:
   rules:

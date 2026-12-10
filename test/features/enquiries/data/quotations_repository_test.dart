@@ -26,9 +26,9 @@ void main() {
     );
     when(
       () => mockAudit.buildHistoryEntry(
-        fieldChanged: any(named: 'fieldChanged'),
-        oldValue: any(named: 'oldValue'),
-        newValue: any(named: 'newValue'),
+        fieldChanged: any<String>(named: 'fieldChanged'),
+        oldValue: any<Object?>(named: 'oldValue'),
+        newValue: any<Object?>(named: 'newValue'),
       ),
     ).thenAnswer(
       (inv) => {

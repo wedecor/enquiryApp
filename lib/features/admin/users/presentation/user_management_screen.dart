@@ -12,9 +12,9 @@ import '../../../../core/services/firebase_auth_service.dart'
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../../../shared/models/user_model.dart' show UserRole;
-import '../../../../ui/primitives/primitives.dart';
 import '../../../../ui/components/glass_page_scaffold.dart';
 import '../../../../ui/components/glass_state_message.dart';
+import '../../../../ui/primitives/primitives.dart';
 import '../domain/user_model.dart' as domain;
 import 'invite_user_dialog.dart';
 import 'role_checker_panel.dart';

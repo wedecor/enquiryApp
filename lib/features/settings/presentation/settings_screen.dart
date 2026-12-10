@@ -6,14 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/role_provider.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../shared/models/user_model.dart';
+import '../../../ui/components/glass_page_scaffold.dart';
+import '../../../ui/components/glass_segmented_tabs.dart';
+import '../../../ui/components/glass_state_message.dart';
 import 'tabs/account_tab.dart';
 import 'tabs/admin_tab.dart';
 import 'tabs/dashboard_defaults_tab.dart';
 import 'tabs/preferences_tab.dart';
 import 'tabs/privacy_tab.dart';
-import '../../../ui/components/glass_page_scaffold.dart';
-import '../../../ui/components/glass_segmented_tabs.dart';
-import '../../../ui/components/glass_state_message.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key, this.embeddedInShell = false});

@@ -230,7 +230,7 @@ void main() {
             launcherCalled = true;
             return Future.value(ContactLaunchStatus.opened);
           },
-          onWhatsApp: (_, __) {
+          onWhatsApp: (_, _) {
             launcherCalled = true;
             return Future.value(ContactLaunchStatus.opened);
           },

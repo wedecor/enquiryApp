@@ -7,8 +7,8 @@ import '../../../../core/logging/logger.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../../../core/utils/name_case.dart';
-import '../../../../ui/primitives/primitives.dart';
 import '../../../../ui/components/glass_dialog.dart';
+import '../../../../ui/primitives/primitives.dart';
 
 // Removed shared user model import - using string-based roles instead
 

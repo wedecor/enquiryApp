@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../../../../ui/components/tinted_icon_badge.dart';
-
 import '../../../../../core/theme/tokens.dart';
 import '../../../../../shared/models/user_model.dart';
-import '../../../../../ui/primitives/primitives.dart';
 import '../../../../../ui/components/monogram_avatar.dart';
+import '../../../../../ui/components/tinted_icon_badge.dart';
+import '../../../../../ui/primitives/primitives.dart';
 import '../../widgets/settings_tiles.dart';
 
 /// Monogram + name hero followed by read-only profile rows.

@@ -4,11 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/status_vocabulary.dart';
 import '../../../core/logging/logger.dart';
 import '../../../core/providers/audit_provider.dart';
-import '../../../core/providers/notification_provider.dart';
 import '../../../core/services/audit_service.dart';
 import '../../../core/services/enquiry_financials.dart';
 import '../../../core/services/firestore_service.dart';
-import '../../../core/services/notification_service.dart' as notification_service;
 import '../../../services/dropdown_lookup.dart';
 import '../domain/booking_amounts.dart';
 import '../domain/enquiry_lifecycle.dart';
@@ -19,12 +17,7 @@ import 'pagination_state.dart';
 final enquiryRepositoryProvider = Provider<EnquiryRepository>((ref) {
   final firestoreService = ref.watch(firestoreServiceProvider);
   final dropdownLookupFuture = ref.watch(dropdownLookupProvider.future);
-  return EnquiryRepository(
-    firestoreService,
-    dropdownLookupFuture,
-    ref.watch(auditServiceProvider),
-    ref.watch(notificationServiceProvider),
-  );
+  return EnquiryRepository(firestoreService, dropdownLookupFuture, ref.watch(auditServiceProvider));
 });
 
 /// Repository for enquiry data operations
@@ -32,14 +25,8 @@ class EnquiryRepository {
   final FirestoreService _firestoreService;
   final Future<DropdownLookup> _dropdownLookupFuture;
   final AuditService _auditService;
-  final notification_service.NotificationService _notificationService;
 
-  EnquiryRepository(
-    this._firestoreService,
-    this._dropdownLookupFuture,
-    this._auditService,
-    this._notificationService,
-  );
+  EnquiryRepository(this._firestoreService, this._dropdownLookupFuture, this._auditService);
 
   CollectionReference<Map<String, dynamic>> get _enquiries => _firestoreService.enquiriesCollection;
 

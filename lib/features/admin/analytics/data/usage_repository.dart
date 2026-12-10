@@ -86,7 +86,7 @@ class UsageRepository {
     final dayStart = IstDate.startOfDay(ist.year, ist.month, ist.day);
     const ttl = Duration(days: 180);
     final expireAt = dayStart.add(ttl);
-    final platform = kIsWeb ? 'web' : 'android';
+    const platform = kIsWeb ? 'web' : 'android';
     final info = await PackageInfo.fromPlatform();
     final appVersion = '${info.version}+${info.buildNumber}';
 

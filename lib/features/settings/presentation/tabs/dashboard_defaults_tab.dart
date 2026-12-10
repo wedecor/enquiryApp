@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/logging/safe_log.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../ui/components/glass_state_message.dart';
 import '../../domain/user_settings.dart';
 import '../../providers/settings_providers.dart';
-import '../../../../ui/components/glass_state_message.dart';
 import '../widgets/settings_layout.dart';
 import '../widgets/settings_tiles.dart';
 

@@ -87,6 +87,7 @@ mixin DashboardActionHandlers<T extends ConsumerStatefulWidget> on ConsumerState
     } catch (_) {
       data = null;
     }
+    if (!mounted) return;
 
     final config = ref.read(appGeneralConfigProvider).valueOrNull;
     final status = await EnquiryWhatsApp.open(
