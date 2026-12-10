@@ -1,16 +1,32 @@
 /// Customer identity key stored as `phoneNormalized` on every enquiry.
 ///
-/// Rule (must match `normalizePhone` in functions/src/customers.ts and the
-/// 2026_10_backfill_phone_normalized migration):
+/// Rule (must match `normalizePhone` in functions/src/customers.ts; shared
+/// cases in test/fixtures/phone_normalize_cases.json):
 ///   1. keep digits only;
-///   2. if more than 10 digits remain, keep the last 10 — so `+91 98765 43210`,
-///      `0091…`, `09876543210` and `9876543210` all become `9876543210`.
+///   2. strip a leading `00`;
+///   3. 12 digits starting `91` → last 10 (Indian, +91);
+///      13 digits starting `910` → last 10 (+91 with trunk 0);
+///   4. 11 digits starting `0` → last 10 (Indian trunk 0);
+///   5. exactly 10 digits → kept (Indian mobile);
+///   6. typed with `+` or `00` → all digits, country code included
+///      (`+44 7911 123456` → `447911123456`);
+///   7. otherwise more than 10 digits → last 10 (legacy).
 ///
-/// Shorter numbers (landlines) are kept as-is. Returns '' for null / no digits.
+/// So `+91 98765 43210`, `0091…`, `09876543210` and `9876543210` all become
+/// `9876543210`. Shorter numbers (landlines) are kept as-is. Returns '' for
+/// null / no digits.
 String normalizePhone(String? phone) {
   if (phone == null) return '';
-  final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
-  return digits.length > 10 ? digits.substring(digits.length - 10) : digits;
+  var digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+  final international = phone.trim().startsWith('+') || digits.startsWith('00');
+  if (digits.startsWith('00')) digits = digits.substring(2);
+  String last10() => digits.substring(digits.length - 10);
+  if (digits.length == 12 && digits.startsWith('91')) return last10();
+  if (digits.length == 13 && digits.startsWith('910')) return last10();
+  if (digits.length == 11 && digits.startsWith('0')) return last10();
+  if (digits.length == 10) return digits;
+  if (international) return digits;
+  return digits.length > 10 ? last10() : digits;
 }
 
 /// Number of digits in [phone] (0 for null).

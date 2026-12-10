@@ -69,7 +69,7 @@ class EnquiryFields {
   static const String customerName = 'customerName';
   static const String customerNameLower = 'customerNameLower';
   static const String customerPhone = 'customerPhone';
-  static const String phoneNormalized = 'phoneNormalized'; // customer identity (last 10 digits)
+  static const String phoneNormalized = 'phoneNormalized'; // customer identity (see normalizePhone)
   static const String customerEmail = 'customerEmail';
   static const String whatsappNumber = 'whatsappNumber';
 

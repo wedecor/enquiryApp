@@ -106,6 +106,11 @@ export function parseIstDate(raw: unknown): Date | null {
   return new Date(utc - IST_OFFSET_MS);
 }
 
+/** Indian mobile (10 digits) or an international number with its country code (11–15). */
+function isLeadPhone(phoneNormalized: string): boolean {
+  return phoneNormalized.length >= 10 && phoneNormalized.length <= 15;
+}
+
 /** Validates the website payload. Returns an error string or the parsed lead. */
 export function parseWebsiteLead(body: WebsiteLeadPayload, now: Date = new Date()): ParsedWebsiteLead | string {
   const externalId = str(body.externalId, 64);
@@ -117,7 +122,7 @@ export function parseWebsiteLead(body: WebsiteLeadPayload, now: Date = new Date(
   const phone = str(body.contact?.phone, 20);
   const phoneNormalized = normalizePhone(phone);
   // Website intake no longer asks for a number; WhatsApp is how we reach them.
-  if (phoneNormalized && phoneNormalized.length !== 10) return "phone invalid";
+  if (phoneNormalized && !isLeadPhone(phoneNormalized)) return "phone invalid";
 
   const emailRaw = str(body.contact?.email, 254).toLowerCase();
   const email = emailRaw && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw) ? emailRaw : null;
@@ -408,7 +413,7 @@ export async function handleWebsiteLead(
     loadEventTypes(db),
     sourceLabel(db),
     activeAdminIds(db),
-    parsed.phoneNormalized.length === 10
+    isLeadPhone(parsed.phoneNormalized)
       ? db.collection("enquiries").where("phoneNormalized", "==", parsed.phoneNormalized).limit(5).get()
       : Promise.resolve(null),
   ]);

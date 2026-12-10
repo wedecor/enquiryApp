@@ -30,6 +30,13 @@ describe("website lead parsing (pure)", () => {
     assert.equal(parsed.name, "Priya Sharma");
   });
 
+  it("foreign numbers keep their country code; too-short numbers are rejected", () => {
+    const uk = parseWebsiteLead(payload({ phone: "+44 7911 123456" }), NOW);
+    assert.notEqual(typeof uk, "string");
+    if (typeof uk !== "string") assert.equal(uk.phoneNormalized, "447911123456");
+    assert.equal(parseWebsiteLead(payload({ phone: "98765" }), NOW), "phone invalid");
+  });
+
   it("rejects past dates, dates > 5 years ahead, missing location and bad ids", () => {
     assert.equal(parseWebsiteLead(payload({ date: "2026-11-01" }), NOW), "event date is in the past");
     assert.equal(parseWebsiteLead(payload({ date: "2032-11-05" }), NOW), "event date is too far in the future");

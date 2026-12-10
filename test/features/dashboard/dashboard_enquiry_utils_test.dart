@@ -37,5 +37,11 @@ void main() {
       expect(m('9812345678', '9123456789'), isFalse);
       expect(m('9876543210', '+91 99999'), isFalse);
     });
+
+    test('foreign numbers match with their country code only', () {
+      expect(m('+44 7911 123456', '+44 7911 123456'), isTrue);
+      expect(m('+44 7911 123456', '7911 123456'), isTrue);
+      expect(m('7911123456', '+44 7911 123456'), isFalse);
+    });
   });
 }

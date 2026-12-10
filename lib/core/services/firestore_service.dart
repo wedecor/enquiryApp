@@ -87,7 +87,7 @@ class FirestoreService {
   CollectionReference<Map<String, dynamic>> get enquiriesCollection =>
       _enquiriesCollection as CollectionReference<Map<String, dynamic>>;
 
-  /// Customer identity key (last 10 digits) — see [normalizePhone].
+  /// Customer identity key (Indian: last 10 digits; foreign: with country code) — see [normalizePhone].
   static String _normalizePhone(String? phone) => normalizePhone(phone);
 
   static String _makeTextIndex({

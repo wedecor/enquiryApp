@@ -2,6 +2,7 @@ import { logger } from "firebase-functions/v2";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { requireActiveAdmin } from "./auth";
+import { normalizePhone } from "./customers";
 import { eventFunctionsOf, functionLabel, istDayKey, mainFunctionOf, type EventFunction } from "./eventFunctions";
 import { IST_OFFSET_MS } from "./istTime";
 import { skipPendingReminders } from "./skipReminders";
@@ -308,10 +309,9 @@ export function searchIndexFields(input: {
   functions: readonly EventFunction[];
 }): Doc {
   const email = input.customerEmail?.toLowerCase() ?? null;
-  const digits = (input.customerPhone ?? "").replace(/\D/g, "");
   return {
     customerNameLower: input.customerName.toLowerCase(),
-    phoneNormalized: digits.length > 10 ? digits.slice(-10) : digits,
+    phoneNormalized: normalizePhone(input.customerPhone),
     ...(email ? { customerEmail: email } : {}),
     textIndex: [
       input.customerName,

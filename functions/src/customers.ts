@@ -5,17 +5,30 @@ import { canonicalStatus, CanonicalStatus, statusLabel } from "./statusVocabular
 import { requireActiveCaller } from "./auth";
 
 /**
- * Customer identity = normalized phone. MUST match
- * `normalizePhone` in lib/core/utils/phone_normalizer.dart and the
- * 2026_10_backfill_phone_normalized migration:
+ * Customer identity = normalized phone. MUST match `normalizePhone` in
+ * lib/core/utils/phone_normalizer.dart (shared cases:
+ * test/fixtures/phone_normalize_cases.json):
  *   1. keep digits only;
- *   2. if more than 10 digits remain, keep the last 10
- *      (drops +91 / 0091 / leading 0 on Indian mobiles).
+ *   2. strip a leading `00`;
+ *   3. 12 digits starting `91` → last 10 (Indian, +91);
+ *      13 digits starting `910` → last 10 (+91 with trunk 0);
+ *   4. 11 digits starting `0` → last 10 (Indian trunk 0);
+ *   5. exactly 10 digits → kept (Indian mobile);
+ *   6. typed with `+` or `00` → all digits, country code included
+ *      (`+44 7911 123456` → `447911123456`);
+ *   7. otherwise more than 10 digits → last 10 (legacy).
  * Shorter numbers (landlines) are kept as-is.
  */
 export function normalizePhone(raw: unknown): string {
   if (typeof raw !== "string") return "";
-  const digits = raw.replace(/\D/g, "");
+  let digits = raw.replace(/\D/g, "");
+  const international = raw.trim().startsWith("+") || digits.startsWith("00");
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (digits.length === 12 && digits.startsWith("91")) return digits.slice(-10);
+  if (digits.length === 13 && digits.startsWith("910")) return digits.slice(-10);
+  if (digits.length === 11 && digits.startsWith("0")) return digits.slice(-10);
+  if (digits.length === 10) return digits;
+  if (international) return digits;
   return digits.length > 10 ? digits.slice(-10) : digits;
 }
 

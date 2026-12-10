@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:we_decor_enquiries/core/contacts/contact_launcher.dart';
+import 'package:we_decor_enquiries/core/utils/phone_normalizer.dart';
 
 void main() {
   group('ContactLauncher Tests', () {
@@ -91,6 +92,15 @@ void main() {
 
       test('keeps foreign E.164 digit strings', () {
         expect(contactLauncher.toWhatsAppDigits('+442071838750'), '442071838750');
+      });
+
+      test('foreign phoneNormalized keys (country code, no +) give the right wa.me digits', () {
+        for (final raw in ['+44 7911 123456', '0044 7911 123456', '+971 50 123 4567']) {
+          final key = normalizePhone(raw);
+          expect(contactLauncher.toWhatsAppDigits(key), key, reason: raw);
+          expect(contactLauncher.toWhatsAppDigits(raw), key, reason: raw);
+        }
+        expect(contactLauncher.toWhatsAppDigits(normalizePhone('+1 555 123 4567')), '15551234567');
       });
     });
 

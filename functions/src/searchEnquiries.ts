@@ -58,8 +58,9 @@ function toDate(raw: unknown): Date | null {
 
 /**
  * Phone mode when the query has no letters and at least 3 digits (normalised with
- * `normalizePhone`; a typed +91 / leading 0 is dropped so the prefix matches the
- * stored 10 digits). Otherwise a lowercase prefix on `customerNameLower`.
+ * `normalizePhone`; a typed +91 / 0091 / leading 0 is dropped so the prefix matches
+ * the stored 10 digits, other country codes are kept like the stored foreign key).
+ * Otherwise a lowercase prefix on `customerNameLower`.
  */
 export function planSearch(rawQuery: unknown): SearchPlan {
   if (typeof rawQuery !== "string") return null;
@@ -70,7 +71,8 @@ export function planSearch(rawQuery: unknown): SearchPlan {
   if (!hasLetters && digits.length >= MIN_PHONE_DIGITS) {
     let prefix = normalizePhone(query);
     if (prefix.length <= 10) {
-      if (query.startsWith("+91") && prefix.startsWith("91")) prefix = prefix.slice(2);
+      const indianPrefix = /^(\+|00)91/.test(query.replace(/\s/g, ""));
+      if (indianPrefix && prefix.startsWith("91")) prefix = prefix.slice(2);
       else if (prefix.startsWith("0")) prefix = prefix.replace(/^0+/, "");
     }
     return prefix.length >= MIN_PHONE_DIGITS ? { mode: "phone", prefix } : null;
