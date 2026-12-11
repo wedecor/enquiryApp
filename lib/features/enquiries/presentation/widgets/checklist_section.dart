@@ -9,6 +9,7 @@ import '../../../../shared/models/user_model.dart';
 import '../../data/checklist_repository.dart';
 import '../../data/checklist_templates_repository.dart';
 import '../../domain/checklist_item.dart';
+import '../../domain/checklist_template.dart';
 import 'enquiry_detail_section.dart';
 
 /// Checklist on Approved/Completed bookings — carry, set up, return.
@@ -185,6 +186,62 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
     ).showSnackBar(SnackBar(content: Text('Saved as template for $_eventTypeValue')));
   }
 
+  Future<void> _addFromTemplate(List<ChecklistItem> existing) async {
+    final uid = _uid;
+    if (uid == null || !widget.canEdit) return;
+    final templatesAsync = ref.read(checklistTemplatesListProvider);
+    final templates = templatesAsync.asData?.value;
+    if (templates == null) {
+      // Force a load once if the stream hasn't emitted yet.
+      await ref.read(checklistTemplatesListProvider.future);
+    }
+    final list =
+        ref.read(checklistTemplatesListProvider).asData?.value ?? const <ChecklistTemplate>[];
+    if (!mounted) return;
+    if (list.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('No checklist templates yet')));
+      return;
+    }
+    final chosen = await showModalBottomSheet<ChecklistTemplate>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text('Add items from template…', style: Theme.of(ctx).textTheme.titleMedium),
+            ),
+            for (final t in list)
+              ListTile(
+                title: Text(
+                  t.eventTypeValue == ChecklistTemplate.defaultId ? 'Default' : t.eventTypeValue,
+                ),
+                subtitle: Text('${t.items.length} items'),
+                onTap: () => Navigator.pop(ctx, t),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (chosen == null) return;
+    final n = await ref
+        .read(checklistRepositoryProvider)
+        .appendFromTemplate(
+          enquiryId: widget.enquiryId,
+          templateItems: chosen.items,
+          existing: existing,
+          uid: uid,
+        );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(n == 0 ? 'No new items (all names already on the list)' : 'Added $n items'),
+      ),
+    );
+  }
+
   Future<void> _onReorder(List<ChecklistItem> items, int oldIndex, int newIndex) async {
     final uid = _uid;
     if (uid == null || !widget.canEdit) return;
@@ -223,10 +280,21 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
           eyebrow: 'Ops',
           title: 'Checklist',
           trailing: widget.canEdit
-              ? IconButton(
-                  tooltip: 'Add item',
-                  icon: const Icon(Icons.add),
-                  onPressed: () => _addItem(items),
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (items.isNotEmpty)
+                      IconButton(
+                        tooltip: 'Add items from template…',
+                        icon: const Icon(Icons.playlist_add),
+                        onPressed: () => _addFromTemplate(items),
+                      ),
+                    IconButton(
+                      tooltip: 'Add item',
+                      icon: const Icon(Icons.add),
+                      onPressed: () => _addItem(items),
+                    ),
+                  ],
                 )
               : null,
           children: [

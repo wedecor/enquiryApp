@@ -154,18 +154,21 @@ class ChecklistRepository {
     return order;
   }
 
-  /// Append items from another template (admin / assignee "Add items from template").
+  /// Append template items whose names are not already on the list (case-insensitive).
   Future<int> appendFromTemplate({
     required String enquiryId,
     required List<ChecklistTemplateItem> templateItems,
-    required int startOrder,
+    required Iterable<ChecklistItem> existing,
     required String uid,
   }) async {
+    final toAdd = templateItemsMissingFrom(existing, templateItems);
+    if (toAdd.isEmpty) return 0;
+    final startOrder = existing.isEmpty
+        ? 0
+        : existing.map((e) => e.order).reduce((a, b) => a > b ? a : b) + 1;
     final batch = _db.batch();
     var order = startOrder;
-    var n = 0;
-    for (final t in templateItems.take(ChecklistTemplateItem.maxItems)) {
-      if (t.name.trim().isEmpty) continue;
+    for (final t in toAdd) {
       batch.set(_col(enquiryId).doc(), {
         'name': t.name.trim(),
         'qty': t.qty.clamp(1, ChecklistItem.maxQty),
@@ -178,9 +181,26 @@ class ChecklistRepository {
         'updatedAt': FieldValue.serverTimestamp(),
         'updatedBy': uid,
       });
-      n++;
     }
-    if (n > 0) await batch.commit();
-    return n;
+    await batch.commit();
+    return toAdd.length;
   }
+}
+
+/// Template items not already present on [existing] (name match, case-insensitive).
+List<ChecklistTemplateItem> templateItemsMissingFrom(
+  Iterable<ChecklistItem> existing,
+  Iterable<ChecklistTemplateItem> templateItems,
+) {
+  final have = {for (final e in existing) e.name.trim().toLowerCase()}
+    ..removeWhere((s) => s.isEmpty);
+  final out = <ChecklistTemplateItem>[];
+  final seen = <String>{};
+  for (final t in templateItems.take(ChecklistTemplateItem.maxItems)) {
+    final key = t.name.trim().toLowerCase();
+    if (key.isEmpty || have.contains(key) || seen.contains(key)) continue;
+    seen.add(key);
+    out.add(t);
+  }
+  return out;
 }
