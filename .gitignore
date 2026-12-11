@@ -2,8 +2,11 @@
 .env*
 *_secrets.*
 serviceAccount*.json
+serviceAccountKey*.json
 **/keys/**
 backups/
+*.apk
+*.aab
 *.pem
 *.p12
 id_rsa*
