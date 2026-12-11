@@ -1,6 +1,7 @@
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { HttpsError } from "firebase-functions/v2/https";
+import { Timestamp } from "firebase-admin/firestore";
 import {
   RATE_LIMITS,
   RATE_LIMIT_MESSAGE,
@@ -62,7 +63,9 @@ describe("rateLimit (emulator)", { skip: !hasEmulator }, () => {
     const doc = await db.collection(RATE_LIMITS_COLLECTION).doc("u1_searchEnquiries").get();
     assert.equal(doc.get("count"), 3, "a refused request is not counted");
     assert.equal(doc.get("bucket"), "searchEnquiries");
-    assert.equal(doc.get("expireAt").toMillis(), t0.getTime() + 60_000);
+    const expireAt = doc.get("expireAt");
+    assert.ok(expireAt instanceof Timestamp, "expireAt must be a Firestore Timestamp (TTL field)");
+    assert.equal(expireAt.toMillis(), t0.getTime() + 60_000);
   });
 
   it("a new window starts once the old one has passed", async () => {
@@ -72,7 +75,18 @@ describe("rateLimit (emulator)", { skip: !hasEmulator }, () => {
     const doc = await db.collection(RATE_LIMITS_COLLECTION).doc("u1_b").get();
     assert.equal(doc.get("count"), 1);
     assert.equal(doc.get("windowStartMs"), at(60).getTime());
-    assert.equal(doc.get("expireAt").toMillis(), at(120).getTime());
+    const expireAt = doc.get("expireAt");
+    assert.ok(expireAt instanceof Timestamp, "expireAt must be a Firestore Timestamp (TTL field)");
+    assert.equal(expireAt.toMillis(), at(120).getTime());
+  });
+
+  it("expireAt is never written as a number or string", async () => {
+    assert.equal(await consumeRateLimit(db, "u1", "ttl", opts, t0), true);
+    const data = (await db.collection(RATE_LIMITS_COLLECTION).doc("u1_ttl").get()).data()!;
+    assert.equal(typeof data.expireAt, "object");
+    assert.ok(data.expireAt instanceof Timestamp);
+    assert.notEqual(typeof data.expireAt, "number");
+    assert.notEqual(typeof data.expireAt, "string");
   });
 
   it("buckets and callers are counted independently", async () => {
