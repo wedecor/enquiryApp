@@ -44,6 +44,8 @@ class EnquiryListRow extends StatelessWidget {
     this.showStatusChip = true,
     this.locationPending = false,
     this.amountPending = false,
+    this.setupChipLabel,
+    this.unreturnedCount = 0,
     this.showChevron = true,
     this.bordered = false,
     this.margin,
@@ -79,6 +81,12 @@ class EnquiryListRow extends StatelessWidget {
 
   /// Admins: approved / completed without a total amount — "Amount pending" pill.
   final bool amountPending;
+
+  /// e.g. "Setup 2:00 PM" from eventDay.setupStart.
+  final String? setupChipLabel;
+
+  /// After event day: checklist items still at setup/loaded.
+  final int unreturnedCount;
 
   /// Kept for call-site compatibility; the tile has no chevron.
   final bool showChevron;
@@ -165,7 +173,11 @@ class EnquiryListRow extends StatelessWidget {
                     ],
                   ],
                 ),
-                if (line2.isNotEmpty || locationPending || amountPending) ...[
+                if (line2.isNotEmpty ||
+                    locationPending ||
+                    amountPending ||
+                    (setupChipLabel != null && setupChipLabel!.isNotEmpty) ||
+                    unreturnedCount > 0) ...[
                   const SizedBox(height: 3),
                   Row(
                     children: [
@@ -180,16 +192,15 @@ class EnquiryListRow extends StatelessWidget {
                           ),
                         ),
                       ),
-                      // Both pills: let them shrink (ellipsis) so narrow tiles never overflow.
+                      // Pills: let them shrink (ellipsis) so narrow tiles never overflow.
                       for (final pill in [
+                        if (setupChipLabel != null && setupChipLabel!.isNotEmpty) setupChipLabel!,
+                        if (unreturnedCount > 0) '$unreturnedCount not returned',
                         if (locationPending) 'Location pending',
                         if (amountPending) 'Amount pending',
                       ]) ...[
                         const SizedBox(width: AppTokens.space2),
-                        if (locationPending && amountPending)
-                          Flexible(child: _PendingPill(label: pill))
-                        else
-                          _PendingPill(label: pill),
+                        Flexible(child: _PendingPill(label: pill)),
                       ],
                     ],
                   ),

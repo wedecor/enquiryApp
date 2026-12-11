@@ -154,6 +154,12 @@ class FinancialSummaryFields {
   static const String paymentStatusLabel = 'paymentStatusLabel';
   static const String quotedAmount = 'quotedAmount';
   static const String quotedAt = 'quotedAt';
+  static const String expenseTotal = 'expenseTotal';
+  static const String expenseCount = 'expenseCount';
+  static const String expenseByCategory = 'expenseByCategory';
+  static const String profit = 'profit';
+  static const String expensesUpdatedAt = 'expensesUpdatedAt';
+  static const String expensesNotNeeded = 'expensesNotNeeded';
   static const String updatedAt = 'updatedAt';
 }
 

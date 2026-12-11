@@ -25,6 +25,22 @@ class EnquiryFinancials {
     'paymentStatusLabel',
     'quotedAmount',
     'quotedAt',
+    // Expense aggregates (server via onExpenseWritten); client may set expensesNotNeeded.
+    'expenseTotal',
+    'expenseCount',
+    'expenseByCategory',
+    'profit',
+    'expensesUpdatedAt',
+    'expensesNotNeeded',
+  ];
+
+  /// Written only by Admin SDK expense triggers — clients must not set these.
+  static const List<String> serverExpenseFields = [
+    'expenseTotal',
+    'expenseCount',
+    'expenseByCategory',
+    'profit',
+    'expensesUpdatedAt',
   ];
 
   static DocumentReference<Map<String, dynamic>> ref(FirebaseFirestore db, String enquiryId) =>

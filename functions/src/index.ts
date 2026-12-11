@@ -715,5 +715,10 @@ export {
   onEnquiryWrittenSyncEventOS,
   onEnquiryFinancialWrittenSyncEventOS,
 } from "./eventosSync";
+export { onChecklistWritten } from "./checklistCounters";
+export {
+  onExpenseWritten,
+  onFinancialSummaryWrittenForExpenses,
+} from "./expenseTotals";
 // Removed: migrateStatusFields - Migration complete, no longer needed
 // Removed: notifyOverdueInTalks - 4-hour scheduled reminders disabled

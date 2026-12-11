@@ -1,0 +1,309 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/constants/status_vocabulary.dart';
+import '../../../../core/theme/tokens.dart';
+import '../../../../shared/models/user_model.dart';
+import '../../data/checklist_repository.dart';
+import '../../data/checklist_templates_repository.dart';
+import '../../domain/checklist_item.dart';
+import 'enquiry_detail_section.dart';
+
+/// Checklist on Approved/Completed bookings — carry, set up, return.
+class ChecklistSection extends ConsumerStatefulWidget {
+  const ChecklistSection({
+    super.key,
+    required this.enquiryId,
+    required this.enquiryData,
+    required this.userRole,
+    required this.canEdit,
+  });
+
+  final String enquiryId;
+  final Map<String, dynamic> enquiryData;
+  final UserRole? userRole;
+  final bool canEdit;
+
+  @override
+  ConsumerState<ChecklistSection> createState() => _ChecklistSectionState();
+}
+
+class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
+  bool _starting = false;
+
+  bool get _isBooking {
+    final s = EnquiryStatus.fromValue(widget.enquiryData['statusValue'] as String?);
+    return s == EnquiryStatus.approved || s == EnquiryStatus.completed;
+  }
+
+  DateTime? get _eventDate {
+    final raw = widget.enquiryData['eventDate'] ?? widget.enquiryData['eventStartDate'];
+    if (raw is DateTime) return raw;
+    if (raw is Timestamp) return raw.toDate();
+    return null;
+  }
+
+  bool get _eventDayPassed {
+    final event = _eventDate;
+    if (event == null) return false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(event.year, event.month, event.day);
+    return today.isAfter(day);
+  }
+
+  String get _eventTypeValue {
+    final v = (widget.enquiryData['eventTypeValue'] as String?)?.trim();
+    if (v != null && v.isNotEmpty) return v;
+    return (widget.enquiryData['eventType'] as String?)?.trim() ?? 'default';
+  }
+
+  String? get _uid => FirebaseAuth.instance.currentUser?.uid;
+
+  Future<void> _startChecklist() async {
+    final uid = _uid;
+    if (uid == null || _starting) return;
+    setState(() => _starting = true);
+    try {
+      final items = await ref
+          .read(checklistTemplatesRepositoryProvider)
+          .resolveItems(_eventTypeValue);
+      final n = await ref
+          .read(checklistRepositoryProvider)
+          .startFromTemplate(enquiryId: widget.enquiryId, templateItems: items, uid: uid);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(n == 0 ? 'Checklist already started or template empty' : 'Added $n items'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _starting = false);
+    }
+  }
+
+  Future<void> _cycle(ChecklistItem item) async {
+    final uid = _uid;
+    if (uid == null || !widget.canEdit) return;
+    await ref
+        .read(checklistRepositoryProvider)
+        .setStatus(
+          enquiryId: widget.enquiryId,
+          itemId: item.id,
+          status: item.status.nextForward,
+          uid: uid,
+        );
+  }
+
+  Future<void> _pickStatus(ChecklistItem item) async {
+    final uid = _uid;
+    if (uid == null || !widget.canEdit) return;
+    final chosen = await showModalBottomSheet<ChecklistItemStatus>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final s in ChecklistItemStatus.values)
+              ListTile(
+                title: Text(_labelFor(s)),
+                trailing: item.status == s ? const Icon(Icons.check) : null,
+                onTap: () => Navigator.pop(ctx, s),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (chosen == null) return;
+    await ref
+        .read(checklistRepositoryProvider)
+        .setStatus(enquiryId: widget.enquiryId, itemId: item.id, status: chosen, uid: uid);
+  }
+
+  String _labelFor(ChecklistItemStatus s) {
+    switch (s) {
+      case ChecklistItemStatus.todo:
+        return 'To do';
+      case ChecklistItemStatus.packed:
+        return 'Packed';
+      case ChecklistItemStatus.loaded:
+        return 'Loaded';
+      case ChecklistItemStatus.setup:
+        return 'Set up';
+      case ChecklistItemStatus.returned:
+        return 'Returned';
+      case ChecklistItemStatus.skipped:
+        return 'Not needed';
+    }
+  }
+
+  Future<void> _addItem(List<ChecklistItem> existing) async {
+    final uid = _uid;
+    if (uid == null || !widget.canEdit) return;
+    final controller = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Add checklist item'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: ChecklistItem.maxNameLen,
+          decoration: const InputDecoration(hintText: 'Item name'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Add')),
+        ],
+      ),
+    );
+    if (ok != true || controller.text.trim().isEmpty) return;
+    await ref
+        .read(checklistRepositoryProvider)
+        .upsertItem(
+          enquiryId: widget.enquiryId,
+          name: controller.text.trim(),
+          qty: 1,
+          order: existing.isEmpty
+              ? 0
+              : existing.map((e) => e.order).reduce((a, b) => a > b ? a : b) + 1,
+          uid: uid,
+        );
+  }
+
+  Future<void> _saveAsTemplate(List<ChecklistItem> items) async {
+    final uid = _uid;
+    if (uid == null || widget.userRole != UserRole.admin) return;
+    await ref
+        .read(checklistTemplatesRepositoryProvider)
+        .saveFromChecklistItems(eventTypeValue: _eventTypeValue, items: items, uid: uid);
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('Saved as template for $_eventTypeValue')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_isBooking) return const SizedBox.shrink();
+    final asyncItems = ref.watch(checklistItemsProvider(widget.enquiryId));
+    return asyncItems.when(
+      loading: () => const EnquiryDetailSection(
+        eyebrow: 'Ops',
+        title: 'Checklist',
+        children: [LinearProgressIndicator()],
+      ),
+      error: (e, _) => EnquiryDetailSection(
+        eyebrow: 'Ops',
+        title: 'Checklist',
+        children: [Text('Could not load checklist: $e')],
+      ),
+      data: (items) {
+        final progress = ChecklistProgress.fromItems(items, eventDayPassed: _eventDayPassed);
+        final theme = Theme.of(context);
+        return EnquiryDetailSection(
+          eyebrow: 'Ops',
+          title: 'Checklist',
+          trailing: widget.canEdit
+              ? IconButton(
+                  tooltip: 'Add item',
+                  icon: const Icon(Icons.add),
+                  onPressed: () => _addItem(items),
+                )
+              : null,
+          children: [
+            if (items.isEmpty) ...[
+              Text('No checklist yet for this booking.', style: theme.textTheme.bodyMedium),
+              if (widget.canEdit) ...[
+                const SizedBox(height: AppTokens.space3),
+                FilledButton.tonal(
+                  onPressed: _starting ? null : _startChecklist,
+                  child: Text(_starting ? 'Starting…' : 'Start checklist'),
+                ),
+              ],
+            ] else ...[
+              Text(
+                '${progress.packed} / ${progress.total} packed · ${progress.done} done',
+                style: theme.textTheme.labelLarge,
+              ),
+              const SizedBox(height: AppTokens.space2),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: progress.total == 0 ? 0 : progress.packed / progress.total,
+                  minHeight: 6,
+                ),
+              ),
+              if (progress.unreturned > 0) ...[
+                const SizedBox(height: AppTokens.space3),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppTokens.space3),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.errorContainer.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(AppTokens.space2),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.warning_amber_rounded, color: theme.colorScheme.error),
+                      const SizedBox(width: AppTokens.space2),
+                      Expanded(
+                        child: Text(
+                          '${progress.unreturned} items not returned',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.error,
+                          ),
+                        ),
+                      ),
+                      if (widget.canEdit)
+                        TextButton(
+                          onPressed: () async {
+                            final uid = _uid;
+                            if (uid == null) return;
+                            await ref
+                                .read(checklistRepositoryProvider)
+                                .markAllReturned(
+                                  enquiryId: widget.enquiryId,
+                                  items: items,
+                                  uid: uid,
+                                );
+                          },
+                          child: const Text('Mark all returned'),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppTokens.space3),
+              for (final item in items)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('${item.name}${item.qty > 1 ? ' ×${item.qty}' : ''}'),
+                  subtitle: item.note != null && item.note!.isNotEmpty ? Text(item.note!) : null,
+                  trailing: Chip(
+                    label: Text(_labelFor(item.status)),
+                    visualDensity: VisualDensity.compact,
+                    backgroundColor: item.status.isUnreturned && _eventDayPassed
+                        ? theme.colorScheme.errorContainer
+                        : null,
+                  ),
+                  onTap: widget.canEdit ? () => _cycle(item) : null,
+                  onLongPress: widget.canEdit ? () => _pickStatus(item) : null,
+                ),
+              if (widget.userRole == UserRole.admin) ...[
+                const SizedBox(height: AppTokens.space2),
+                TextButton.icon(
+                  onPressed: () => _saveAsTemplate(items),
+                  icon: const Icon(Icons.save_outlined),
+                  label: const Text('Save as template'),
+                ),
+              ],
+            ],
+          ],
+        );
+      },
+    );
+  }
+}

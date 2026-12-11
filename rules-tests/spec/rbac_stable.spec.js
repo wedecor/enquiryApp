@@ -2888,6 +2888,266 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
       await assertFails(adminFh.delete());
     });
   });
+
+  describe('✅ Event checklist & templates', () => {
+    const FV = () => require('firebase/compat/app').default.firestore.FieldValue;
+
+    const seedBooking = async (id, assignedTo, statusValue = 'approved') => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context.firestore().collection('enquiries').doc(id).set({
+          customerName: 'Booked',
+          statusValue,
+          assignedTo,
+          eventDate: new Date('2026-12-20'),
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          createdBy: ADMIN_UID,
+        });
+      });
+    };
+
+    const checklistItem = (uid, overrides = {}) => ({
+      name: 'Balloon arch',
+      qty: 1,
+      status: 'todo',
+      order: 0,
+      fromTemplate: true,
+      createdAt: FV().serverTimestamp(),
+      createdBy: uid,
+      updatedAt: FV().serverTimestamp(),
+      updatedBy: uid,
+      ...overrides,
+    });
+
+    test('✅ Assignee can create/read checklist on own booking; other staff denied', async () => {
+      await seedBooking('booking-staff', STAFF_UID);
+      const own = testEnv
+        .authenticatedContext(STAFF_UID, { role: 'staff' })
+        .firestore()
+        .collection('enquiries')
+        .doc('booking-staff')
+        .collection('checklist');
+      await assertSucceeds(own.doc('i1').set(checklistItem(STAFF_UID)));
+      await assertSucceeds(own.doc('i1').get());
+      await assertSucceeds(own.get());
+
+      await seedBooking('booking-other', OTHER_STAFF_UID);
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context
+          .firestore()
+          .collection('enquiries')
+          .doc('booking-other')
+          .collection('checklist')
+          .doc('x')
+          .set({
+            name: 'X',
+            qty: 1,
+            status: 'todo',
+            order: 0,
+            fromTemplate: false,
+            createdAt: new Date(),
+            createdBy: OTHER_STAFF_UID,
+            updatedAt: new Date(),
+            updatedBy: OTHER_STAFF_UID,
+          });
+      });
+      const other = testEnv
+        .authenticatedContext(STAFF_UID, { role: 'staff' })
+        .firestore()
+        .collection('enquiries')
+        .doc('booking-other')
+        .collection('checklist');
+      await assertFails(other.doc('x').get());
+      await assertFails(other.get());
+      await assertFails(other.doc('y').set(checklistItem(STAFF_UID)));
+    });
+
+    test('❌ Checklist only on bookings (not New)', async () => {
+      await seedBooking('enquiry-new-check', STAFF_UID, 'new');
+      const col = testEnv
+        .authenticatedContext(STAFF_UID, { role: 'staff' })
+        .firestore()
+        .collection('enquiries')
+        .doc('enquiry-new-check')
+        .collection('checklist');
+      await assertFails(col.doc('i1').set(checklistItem(STAFF_UID)));
+    });
+
+    test('❌ Clients cannot write checklist server counters', async () => {
+      await seedBooking('booking-counters', STAFF_UID);
+      const staffDb = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
+      await assertFails(
+        staffDb.collection('enquiries').doc('booking-counters').update({
+          checklistTotal: 5,
+          updatedAt: FV().serverTimestamp(),
+          updatedBy: STAFF_UID,
+        })
+      );
+      const adminDb = testEnv.authenticatedContext(ADMIN_UID, { role: 'admin' }).firestore();
+      await assertFails(
+        adminDb.collection('enquiries').doc('booking-counters').update({
+          checklistDone: 2,
+          updatedAt: FV().serverTimestamp(),
+          updatedBy: ADMIN_UID,
+        })
+      );
+    });
+
+    test('✅ Admin writes checklist templates; staff read-only', async () => {
+      const adminDb = testEnv.authenticatedContext(ADMIN_UID, { role: 'admin' }).firestore();
+      await assertSucceeds(
+        adminDb.collection('checklist_templates').doc('default').set({
+          items: [{ name: 'Tape', qty: 2 }],
+          updatedAt: FV().serverTimestamp(),
+          updatedBy: ADMIN_UID,
+        })
+      );
+      const staffDb = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
+      await assertSucceeds(staffDb.collection('checklist_templates').doc('default').get());
+      await assertFails(
+        staffDb.collection('checklist_templates').doc('default').set({
+          items: [],
+          updatedAt: FV().serverTimestamp(),
+          updatedBy: STAFF_UID,
+        })
+      );
+    });
+  });
+
+  describe('✅ Event-day sheet (eventDay map)', () => {
+    const FV = () => require('firebase/compat/app').default.firestore.FieldValue;
+
+    test('✅ Assignee can update eventDay on own booking; invalid keys denied', async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context.firestore().collection('enquiries').doc('ed-staff').set({
+          customerName: 'ED',
+          statusValue: 'approved',
+          assignedTo: STAFF_UID,
+          eventDate: new Date('2026-12-20'),
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          createdBy: ADMIN_UID,
+        });
+      });
+      const staffDb = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
+      await assertSucceeds(
+        staffDb.collection('enquiries').doc('ed-staff').update({
+          eventDay: {
+            setupStart: '14:00',
+            readyBy: '16:30',
+            vehicle: 'Tempo',
+            crew: [{ name: 'Helper' }],
+          },
+          updatedAt: FV().serverTimestamp(),
+          updatedBy: STAFF_UID,
+        })
+      );
+      await assertFails(
+        staffDb.collection('enquiries').doc('ed-staff').update({
+          eventDay: {
+            setupStart: '14:00',
+            secretCost: 5000,
+          },
+          updatedAt: FV().serverTimestamp(),
+          updatedBy: STAFF_UID,
+        })
+      );
+    });
+  });
+
+  describe('✅ Event expenses (admin only)', () => {
+    const FV = () => require('firebase/compat/app').default.firestore.FieldValue;
+
+    const expenseDoc = (uid, overrides = {}) => ({
+      amount: 500,
+      category: 'flowers',
+      date: new Date('2026-12-01'),
+      mode: 'cash',
+      createdAt: FV().serverTimestamp(),
+      createdBy: uid,
+      updatedAt: FV().serverTimestamp(),
+      updatedBy: uid,
+      ...overrides,
+    });
+
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context.firestore().collection('enquiries').doc('exp-book').set({
+          customerName: 'Exp',
+          statusValue: 'approved',
+          assignedTo: STAFF_UID,
+          eventDate: new Date('2026-12-20'),
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          createdBy: ADMIN_UID,
+        });
+      });
+    });
+
+    test('✅ Admin create/read expense; staff denied', async () => {
+      const adminDb = testEnv.authenticatedContext(ADMIN_UID, { role: 'admin' }).firestore();
+      const col = adminDb.collection('enquiries').doc('exp-book').collection('expenses');
+      await assertSucceeds(col.doc('e1').set(expenseDoc(ADMIN_UID)));
+      await assertSucceeds(col.doc('e1').get());
+
+      const staffDb = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
+      await assertFails(staffDb.collection('enquiries').doc('exp-book').collection('expenses').get());
+      await assertFails(
+        staffDb
+          .collection('enquiries')
+          .doc('exp-book')
+          .collection('expenses')
+          .doc('e2')
+          .set(expenseDoc(STAFF_UID))
+      );
+    });
+
+    test('❌ Client cannot write expense aggregates on financial/summary', async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context
+          .firestore()
+          .collection('enquiries')
+          .doc('exp-book')
+          .collection('financial')
+          .doc('summary')
+          .set({ totalCost: 10000, updatedAt: new Date() });
+      });
+      const adminDb = testEnv.authenticatedContext(ADMIN_UID, { role: 'admin' }).firestore();
+      const sum = adminDb.collection('enquiries').doc('exp-book').collection('financial').doc('summary');
+      await assertFails(sum.update({ expenseTotal: 999, updatedAt: FV().serverTimestamp() }));
+      await assertSucceeds(
+        sum.update({ expensesNotNeeded: true, updatedAt: FV().serverTimestamp() })
+      );
+    });
+
+    test('✅ Admin expense with billPath storage path', async () => {
+      const adminDb = testEnv.authenticatedContext(ADMIN_UID, { role: 'admin' }).firestore();
+      await assertSucceeds(
+        adminDb
+          .collection('enquiries')
+          .doc('exp-book')
+          .collection('expenses')
+          .doc('bill1')
+          .set(
+            expenseDoc(ADMIN_UID, {
+              billPath: 'enquiries/exp-book/expenses/photo.jpg',
+            })
+          )
+      );
+      await assertFails(
+        adminDb
+          .collection('enquiries')
+          .doc('exp-book')
+          .collection('expenses')
+          .doc('bill2')
+          .set(
+            expenseDoc(ADMIN_UID, {
+              billPath: 'https://example.com/photo.jpg',
+            })
+          )
+      );
+    });
+  });
 });
 
 // Add test completion logging

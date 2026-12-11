@@ -17,7 +17,32 @@ void main() {
         'quotedAt': Timestamp.now(),
       });
       expect(parts.parent.keys, unorderedEquals(['customerName', 'statusValue']));
-      expect(parts.money.keys, unorderedEquals(EnquiryFinancials.fields));
+      expect(
+        parts.money.keys,
+        unorderedEquals([
+          'totalCost',
+          'advancePaid',
+          'paymentStatus',
+          'paymentStatusValue',
+          'paymentStatusLabel',
+          'quotedAmount',
+          'quotedAt',
+        ]),
+      );
+    });
+
+    test('split also routes expense summary fields to money', () {
+      final parts = EnquiryFinancials.split({
+        'customerName': 'Priya',
+        'expenseTotal': 100,
+        'expenseCount': 2,
+        'expensesNotNeeded': true,
+      });
+      expect(parts.parent.keys, unorderedEquals(['customerName']));
+      expect(
+        parts.money.keys,
+        unorderedEquals(['expenseTotal', 'expenseCount', 'expensesNotNeeded']),
+      );
     });
 
     test('summaryWrite turns deletes into nulls and stamps updatedAt', () {

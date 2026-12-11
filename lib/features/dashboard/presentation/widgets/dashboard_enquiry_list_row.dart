@@ -14,6 +14,7 @@ import '../../../admin/users/presentation/users_providers.dart' as users_provide
 import '../../../enquiries/domain/booking_amounts.dart';
 import '../../../enquiries/domain/enquiry.dart';
 import '../../../enquiries/domain/enquiry_location.dart';
+import '../../../enquiries/domain/event_day.dart';
 import '../../../enquiries/domain/event_functions.dart';
 import 'dashboard_enquiry_tab_actions.dart';
 import 'dashboard_enquiry_utils.dart';
@@ -152,6 +153,12 @@ class DashboardEnquiryListRow extends ConsumerWidget {
         data: data,
       ),
       amountPending: ref.watch(isAdminProvider) && isApprovedAmountPending(data),
+      setupChipLabel: setupChipLabel(EventDaySheet.fromEnquiry(data)),
+      unreturnedCount: (data['checklistUnreturned'] is int)
+          ? data['checklistUnreturned'] as int
+          : (data['checklistUnreturned'] is num)
+          ? (data['checklistUnreturned'] as num).toInt()
+          : 0,
       onTap: () => actions.onView(enquiryId),
       onLongPress: sheetActions.isEmpty
           ? null

@@ -67,6 +67,7 @@ const List<String> staffEditableFields = [
   'customerNameLower',
   'phoneNormalized',
   'textIndex',
+  'eventDay',
   'updatedAt',
   'updatedBy',
 ];

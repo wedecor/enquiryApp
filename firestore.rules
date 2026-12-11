@@ -100,9 +100,22 @@ service cloud.firestore {
         'customerNameLower',
         'phoneNormalized',
         'textIndex',
+        'eventDay',
         'updatedAt',
         'updatedBy'
       ];
+    }
+
+    // eventDay map on the enquiry (Part 2). Soft size checks — deep map validated lightly.
+    function isValidEventDayMap() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['eventDay'])
+        || (
+          request.resource.data.eventDay is map
+          && request.resource.data.eventDay.keys().hasOnly([
+            'setupStart', 'readyBy', 'byFunction', 'crew',
+            'vehicle', 'venueContactName', 'venueContactPhone', 'accessNotes'
+          ])
+        );
     }
 
     // Reference images as Storage paths (new uploads; legacy docs keep download URLs
@@ -177,6 +190,17 @@ service cloud.firestore {
       let diff = request.resource.data.diff(resource.data);
       return !diff.addedKeys().hasAny(enquiryMoneyFields())
         && !diff.changedKeys().hasAny(enquiryMoneyFields());
+    }
+
+    // Stamped by onChecklistWritten — clients must never set these.
+    function checklistServerOnlyFields() {
+      return ['checklistTotal', 'checklistDone', 'checklistUnreturned', 'checklistCountersUpdatedAt'];
+    }
+
+    function isNotWritingChecklistCounters() {
+      let diff = request.resource.data.diff(resource.data);
+      return !diff.addedKeys().hasAny(checklistServerOnlyFields())
+        && !diff.changedKeys().hasAny(checklistServerOnlyFields());
     }
 
     // Fields a staff member may set when creating a self-assigned New enquiry
@@ -465,7 +489,10 @@ service cloud.firestore {
         && isValidImagePaths(id)
         && isValidReviewReceivedChange()
         && isValidReviewAskedChange()
-        && isNotWritingParentMoney() && (isAdmin()
+        && isNotWritingParentMoney()
+        && isNotWritingChecklistCounters()
+        && isValidEventDayMap()
+        && (isAdmin()
         || (
           // Staff can update if:
           // 1. They are assigned to the enquiry
@@ -550,8 +577,60 @@ service cloud.firestore {
       }
 
       // Booking money (EnquiryFinancials): admins only. Staff can neither read nor write.
+      // Expense aggregates are server-only (Admin SDK); clients may set expensesNotNeeded.
+      function isNotWritingExpenseAggregates() {
+        return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'expenseTotal', 'expenseCount', 'expenseByCategory', 'profit', 'expensesUpdatedAt'
+        ]);
+      }
+
+      function createHasNoExpenseAggregates() {
+        return !request.resource.data.keys().hasAny([
+          'expenseTotal', 'expenseCount', 'expenseByCategory', 'profit', 'expensesUpdatedAt'
+        ]);
+      }
+
       match /financial/{docId} {
-        allow read, write: if isAdmin();
+        allow read: if isAdmin();
+        allow create: if isAdmin() && createHasNoExpenseAggregates();
+        allow update: if isAdmin() && isNotWritingExpenseAggregates();
+        allow delete: if isAdmin();
+      }
+
+      // Event expenses (Part 3) — admin only; billPath is a Storage path, not a URL.
+      function isValidExpense() {
+        let d = request.resource.data;
+        return d.keys().hasOnly([
+            'amount', 'category', 'paidTo', 'date', 'mode', 'note', 'billPath',
+            'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+          ])
+          && d.amount is number && d.amount > 0 && d.amount <= 1000000
+          && d.category is string && d.category.size() > 0 && d.category.size() <= 60
+          && d.mode in ['cash', 'upi', 'bank', 'card', 'other']
+          && d.date is timestamp
+          && d.updatedBy == request.auth.uid
+          && d.updatedAt == request.time
+          && (!('paidTo' in d) || d.paidTo == null || (d.paidTo is string && d.paidTo.size() <= 80))
+          && (!('note' in d) || d.note == null || (d.note is string && d.note.size() <= 300))
+          && (!('billPath' in d) || d.billPath == null || (
+            d.billPath is string
+            && d.billPath.size() > 0
+            && d.billPath.size() <= 300
+            && d.billPath.matches('enquiries/' + id + '/expenses/[^/]+')
+          ));
+      }
+
+      match /expenses/{expenseId} {
+        allow read: if isAdmin();
+        allow create: if isAdmin()
+          && isValidExpense()
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update: if isAdmin()
+          && isValidExpense()
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isAdmin();
       }
 
       // EventOS sync bookkeeping (M5-01). Admin SDK only — clients must never
@@ -575,6 +654,63 @@ service cloud.firestore {
       match /quotations/{quoteId} {
         allow read, write: if isAdmin();
       }
+
+      // Event checklist (Part 1) — assignee or admin; booking statuses only.
+      function parentBookingStatus() {
+        return get(/databases/$(database)/documents/enquiries/$(id)).data.get('statusValue', '');
+      }
+
+      function parentBookingStatusAfter() {
+        return getAfter(/databases/$(database)/documents/enquiries/$(id)).data.get('statusValue', '');
+      }
+
+      function isBookingStatus(raw) {
+        return raw in ['approved', 'completed', 'confirmed', 'scheduled'];
+      }
+
+      function isValidChecklistItem() {
+        let d = request.resource.data;
+        return d.keys().hasOnly([
+            'name', 'qty', 'note', 'status', 'order', 'fromTemplate',
+            'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+          ])
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+          && d.qty is int && d.qty >= 1 && d.qty <= 999
+          && d.status in ['todo', 'packed', 'loaded', 'setup', 'returned', 'skipped']
+          && d.order is int
+          && d.fromTemplate is bool
+          && d.updatedBy == request.auth.uid
+          && d.updatedAt == request.time
+          && (!('note' in d) || d.note == null || (d.note is string && d.note.size() <= 200));
+      }
+
+      match /checklist/{itemId} {
+        allow read: if isAdmin() || isAssignedStaff();
+        allow create: if (isAdmin() || isAssignedStaffAfter())
+          && isBookingStatus(parentBookingStatusAfter())
+          && isValidChecklistItem()
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update: if (isAdmin() || isAssignedStaff())
+          && isBookingStatus(parentBookingStatus())
+          && isValidChecklistItem()
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if (isAdmin() || isAssignedStaff())
+          && isBookingStatus(parentBookingStatus());
+      }
+    }
+
+    // Checklist templates — one doc per event type value (+ "default").
+    match /checklist_templates/{templateId} {
+      allow read: if isActiveUser();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['items', 'updatedAt', 'updatedBy'])
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.items is list
+        && request.resource.data.items.size() <= 150;
+      allow delete: if isAdmin();
     }
 
     // Shared catalog of quote line items (admin only).
