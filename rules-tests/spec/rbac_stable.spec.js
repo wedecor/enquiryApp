@@ -286,6 +286,78 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
       );
     });
 
+    test('✅ Staff batch-create self-assigned New enquiry + contacts entry is allowed', async () => {
+      const firebase = require('firebase/compat/app').default;
+      require('firebase/compat/firestore');
+      const FV = firebase.firestore.FieldValue;
+      const firestore = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
+      const ref = firestore.collection('enquiries').doc('staff-batch-spoke');
+      const batch = firestore.batch();
+      batch.set(ref, {
+        customerName: 'Batch Spoke',
+        customerPhone: '9876543210',
+        eventType: 'Wedding',
+        eventTypeValue: 'Wedding',
+        eventDate: new Date(),
+        statusValue: 'new',
+        statusLabel: 'New',
+        priority: 'medium',
+        priorityValue: 'medium',
+        source: 'walk_in',
+        sourceValue: 'walk_in',
+        assignedTo: STAFF_UID,
+        createdAt: FV.serverTimestamp(),
+        updatedAt: FV.serverTimestamp(),
+        createdBy: STAFF_UID,
+        firstContactAt: FV.serverTimestamp(),
+        lastContactAt: FV.serverTimestamp(),
+        contactCount: 1,
+        firstContactEstimated: false,
+      });
+      batch.set(ref.collection('contacts').doc(), {
+        type: 'call',
+        at: FV.serverTimestamp(),
+        by: STAFF_UID,
+      });
+      await assertSucceeds(batch.commit());
+    });
+
+    test('❌ Staff batch-create with enquiry assigned to someone else is denied', async () => {
+      const firebase = require('firebase/compat/app').default;
+      require('firebase/compat/firestore');
+      const FV = firebase.firestore.FieldValue;
+      const firestore = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
+      const ref = firestore.collection('enquiries').doc('staff-batch-other');
+      const batch = firestore.batch();
+      batch.set(ref, {
+        customerName: 'Batch Other',
+        customerPhone: '9876543210',
+        eventType: 'Wedding',
+        eventTypeValue: 'Wedding',
+        eventDate: new Date(),
+        statusValue: 'new',
+        statusLabel: 'New',
+        priority: 'medium',
+        priorityValue: 'medium',
+        source: 'walk_in',
+        sourceValue: 'walk_in',
+        assignedTo: OTHER_STAFF_UID,
+        createdAt: FV.serverTimestamp(),
+        updatedAt: FV.serverTimestamp(),
+        createdBy: STAFF_UID,
+        firstContactAt: FV.serverTimestamp(),
+        lastContactAt: FV.serverTimestamp(),
+        contactCount: 1,
+        firstContactEstimated: false,
+      });
+      batch.set(ref.collection('contacts').doc(), {
+        type: 'call',
+        at: FV.serverTimestamp(),
+        by: STAFF_UID,
+      });
+      await assertFails(batch.commit());
+    });
+
     test('❌ Staff cannot create assigned to someone else', async () => {
       const staffContext = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' });
       const firestore = staffContext.firestore();

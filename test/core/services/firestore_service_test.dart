@@ -195,6 +195,61 @@ void main() {
         },
       );
 
+      test(
+        'createEnquiry with alreadySpokeToCustomer writes parent + contacts call in one batch',
+        () async {
+          final fakeDb = FakeFirebaseFirestore();
+          final service = FirestoreService(firestore: fakeDb);
+          const staffUid = 'staff-spoke-1';
+          final id = service.newEnquiryId();
+
+          final createdId = await service.createEnquiry(
+            enquiryId: id,
+            customerName: 'Walk-in',
+            customerEmail: '',
+            customerPhone: '9876543210',
+            eventType: 'wedding',
+            eventDate: DateTime(2027, 3, 1),
+            eventLocation: 'Bangalore',
+            guestCount: 0,
+            budgetRange: '',
+            description: '',
+            createdBy: staffUid,
+            assignedTo: staffUid,
+            priority: 'medium',
+            source: 'walk_in',
+            alreadySpokeToCustomer: true,
+          );
+
+          expect(createdId, id);
+          final parent = await fakeDb.collection('enquiries').doc(id).get();
+          expect(parent.exists, isTrue);
+          final data = parent.data()!;
+          expect(data['statusValue'], 'new');
+          expect(data['assignedTo'], staffUid);
+          expect(data['createdBy'], staffUid);
+          expect(data['contactCount'], 1);
+          expect(data['firstContactAt'], isNotNull);
+          expect(data['lastContactAt'], isNotNull);
+          expect(data['firstContactEstimated'], isFalse);
+          expect(data.containsKey('totalCost'), isFalse);
+
+          final contacts = await fakeDb
+              .collection('enquiries')
+              .doc(id)
+              .collection('contacts')
+              .get();
+          expect(contacts.docs, hasLength(1));
+          final contact = contacts.docs.single.data();
+          expect(contact['type'], 'call');
+          expect(contact['by'], staffUid);
+          expect(contact['at'], isNotNull);
+
+          final fin = await EnquiryFinancials.ref(fakeDb, id).get();
+          expect(fin.exists, isFalse);
+        },
+      );
+
       test('updateEnquiry sets updatedBy to the signed-in uid alongside updatedAt', () async {
         final fakeDb = FakeFirebaseFirestore();
         final mockAuth = _MockFirebaseAuth();
