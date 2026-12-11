@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/status_vocabulary.dart';
 import '../../../../core/utils/color_parsing.dart';
+import '../../../../core/utils/phone_normalizer.dart';
 import '../../../enquiries/domain/event_functions.dart';
 import '../../../reengagement/domain/occasion_reminder.dart';
 
@@ -141,8 +142,9 @@ int compareByNearestEventDate(
 /// Partial input works too ("+91 98765" also tries "98765").
 Set<String> phoneSearchVariants(String digits, {String rawQuery = ''}) {
   final variants = <String>{digits};
-  // Full number typed with a country code: compare the last 10 digits.
-  if (digits.length > 10) variants.add(digits.substring(digits.length - 10));
+  // Full number typed with +91 / 0091 / trunk 0: compare the stored key (last 10).
+  // Foreign numbers keep their country code, so they never match on the last 10.
+  if (digits.length > 10) variants.add(normalizePhone(rawQuery.isEmpty ? digits : rawQuery));
   // Partial number typed with an explicit +91 / 0091 prefix: drop the prefix.
   // (A bare "91…" isn't stripped — Indian mobiles can start with 91.)
   final raw = rawQuery.replaceAll(RegExp(r'\s'), '');

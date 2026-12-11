@@ -13,13 +13,13 @@
  * Vocabulary mirrors lib/core/constants/status_vocabulary.dart.
  *
  * Usage:
- *   export GOOGLE_APPLICATION_CREDENTIALS="$PWD/serviceAccountKey.json"
+ *   Credentials: gcloud ADC or GOOGLE_APPLICATION_CREDENTIALS (see scripts/lib/adminApp.ts)
  *   npx tsx scripts/migrations/2026_10_backfill_stage_timestamps.ts           # dry-run (default)
  *   npx tsx scripts/migrations/2026_10_backfill_stage_timestamps.ts --apply
  */
 
 import "dotenv/config";
-import { db } from "../../src/lib/firebaseAdmin.js";
+import { adminDb as db } from "../lib/adminApp.js";
 import { Timestamp, type DocumentReference } from "firebase-admin/firestore";
 
 const firestore = db();

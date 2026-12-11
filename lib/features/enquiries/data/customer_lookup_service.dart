@@ -4,6 +4,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/logging/logger.dart';
+import '../../../core/utils/callable_errors.dart';
 import '../../../core/utils/phone_normalizer.dart';
 import '../../reengagement/domain/occasion_reminder.dart' show IstDate;
 
@@ -214,6 +215,7 @@ class CustomerLookupService {
     } catch (e, st) {
       Log.w('CustomerLookupService: lookup failed', data: {'error': e.toString()});
       Log.e('CustomerLookupService: lookup error', error: e, stackTrace: st);
+      showRateLimitSnackBar(e);
       return null;
     }
   }

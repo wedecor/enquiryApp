@@ -69,7 +69,7 @@ class EnquiryFields {
   static const String customerName = 'customerName';
   static const String customerNameLower = 'customerNameLower';
   static const String customerPhone = 'customerPhone';
-  static const String phoneNormalized = 'phoneNormalized'; // customer identity (last 10 digits)
+  static const String phoneNormalized = 'phoneNormalized'; // customer identity (see normalizePhone)
   static const String customerEmail = 'customerEmail';
   static const String whatsappNumber = 'whatsappNumber';
 
@@ -170,7 +170,8 @@ class HistoryFields {
 
 /// `enquiries/{id}/contacts/{auto}`. Append-only.
 class ContactFields {
-  static const String type = 'type'; // call | whatsapp | reminder | review_request | reengagement
+  static const String type =
+      'type'; // call | whatsapp | reminder | review_request | reengagement | manual
   static const String by = 'by'; // writer's uid
   static const String at = 'at';
 }

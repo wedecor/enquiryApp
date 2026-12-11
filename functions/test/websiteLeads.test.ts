@@ -1,7 +1,15 @@
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { handleLookupCustomer } from "../src/customers";
-import { handleWebsiteLead, parseWebsiteLead, secretMatches, WebsiteLeadPayload } from "../src/websiteLeads";
+import { RATE_LIMITS } from "../src/rateLimit";
+import {
+  consumeWebsiteLeadRateLimits,
+  handleWebsiteLead,
+  parseWebsiteLead,
+  secretMatches,
+  websiteLeadIdentityKey,
+  WebsiteLeadPayload,
+} from "../src/websiteLeads";
 import { clearEmulator, hasEmulator, inbox, seedUsers, testDb } from "./helpers";
 
 const NOW = new Date("2026-11-04T06:00:00Z");
@@ -28,6 +36,13 @@ describe("website lead parsing (pure)", () => {
     if (typeof parsed === "string") return;
     assert.equal(parsed.phoneNormalized, "9876543210");
     assert.equal(parsed.name, "Priya Sharma");
+  });
+
+  it("foreign numbers keep their country code; too-short numbers are rejected", () => {
+    const uk = parseWebsiteLead(payload({ phone: "+44 7911 123456" }), NOW);
+    assert.notEqual(typeof uk, "string");
+    if (typeof uk !== "string") assert.equal(uk.phoneNormalized, "447911123456");
+    assert.equal(parseWebsiteLead(payload({ phone: "98765" }), NOW), "phone invalid");
   });
 
   it("rejects past dates, dates > 5 years ahead, missing location and bad ids", () => {
@@ -58,6 +73,96 @@ describe("website lead parsing (pure)", () => {
     assert.equal(secretMatches("s3cre", "s3cret"), false);
     assert.equal(secretMatches(undefined, "s3cret"), false);
     assert.equal(secretMatches("", ""), false);
+  });
+
+  it("rate-limit identity prefers phone, then email, then externalId", () => {
+    assert.equal(
+      websiteLeadIdentityKey({ phoneNormalized: "9876543210", email: "a@b.com", externalId: "lead-1" }),
+      "phone:9876543210",
+    );
+    assert.equal(
+      websiteLeadIdentityKey({ phoneNormalized: "", email: "a@b.com", externalId: "lead-1" }),
+      "email:a@b.com",
+    );
+    assert.equal(
+      websiteLeadIdentityKey({ phoneNormalized: "", email: null, externalId: "lead-1" }),
+      "external:lead-1",
+    );
+  });
+});
+
+describe("websiteLead rate limits (emulator)", { skip: !hasEmulator }, () => {
+  const db = hasEmulator ? testDb() : (null as unknown as FirebaseFirestore.Firestore);
+  const t0 = new Date("2026-12-11T10:00:00Z");
+
+  beforeEach(async () => {
+    await clearEmulator();
+    await seedUsers(db);
+    await db.collection("app_config").doc("notifications").set({ websiteAssigneeUid: "staff1" });
+  });
+
+  it("allows 5 leads per phone per 10 min, then 429", async () => {
+    for (let i = 0; i < 5; i++) {
+      const res = await handleWebsiteLead(
+        db,
+        payload({ externalId: `lead-rate-${i}xxxx` }),
+        t0,
+        { enforceRateLimit: true },
+      );
+      assert.equal(res.status, 201, `attempt ${i}`);
+    }
+    const blocked = await handleWebsiteLead(
+      db,
+      payload({ externalId: "lead-rate-blockxx" }),
+      t0,
+      { enforceRateLimit: true },
+    );
+    assert.equal(blocked.status, 429);
+    assert.equal(blocked.json.error, "too many requests");
+  });
+
+  it("email-only leads are limited per email; different emails stay independent", async () => {
+    const noPhone = (email: string, externalId: string): WebsiteLeadPayload => ({
+      ...payload({ externalId }),
+      contact: { name: "No Phone", phone: "", email },
+    });
+    for (let i = 0; i < 5; i++) {
+      const res = await handleWebsiteLead(db, noPhone("same@ex.com", `lead-em-a-${i}xxxx`), t0, {
+        enforceRateLimit: true,
+      });
+      assert.equal(res.status, 201);
+    }
+    assert.equal(
+      (await handleWebsiteLead(db, noPhone("same@ex.com", "lead-em-a-blockx"), t0, { enforceRateLimit: true })).status,
+      429,
+    );
+    assert.equal(
+      (await handleWebsiteLead(db, noPhone("other@ex.com", "lead-em-b-okxxxx"), t0, { enforceRateLimit: true })).status,
+      201,
+    );
+  });
+
+  it("global cap is 200 per 10 min independent of identity", async () => {
+    assert.equal(RATE_LIMITS.websiteLeadGlobal.max, 200);
+    // Fill global without exhausting any single identity (use consume helper).
+    for (let i = 0; i < 200; i++) {
+      assert.equal(
+        await consumeWebsiteLeadRateLimits(
+          db,
+          { phoneNormalized: `9${String(i).padStart(9, "0")}`, email: null, externalId: `x${i}` },
+          t0,
+        ),
+        true,
+      );
+    }
+    assert.equal(
+      await consumeWebsiteLeadRateLimits(
+        db,
+        { phoneNormalized: "9111111111", email: null, externalId: "overflow" },
+        t0,
+      ),
+      false,
+    );
   });
 });
 

@@ -3,6 +3,7 @@ import { logger } from "firebase-functions/v2";
 import { onRequest } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
+import { consumeRateLimit, RATE_LIMITS } from "./rateLimit";
 import { normalizePhone } from "./customers";
 import { IST_OFFSET_MS, istDayStart, istShortDate } from "./istTime";
 import { notificationExpireAt } from "./notificationTtl";
@@ -106,6 +107,11 @@ export function parseIstDate(raw: unknown): Date | null {
   return new Date(utc - IST_OFFSET_MS);
 }
 
+/** Indian mobile (10 digits) or an international number with its country code (11–15). */
+function isLeadPhone(phoneNormalized: string): boolean {
+  return phoneNormalized.length >= 10 && phoneNormalized.length <= 15;
+}
+
 /** Validates the website payload. Returns an error string or the parsed lead. */
 export function parseWebsiteLead(body: WebsiteLeadPayload, now: Date = new Date()): ParsedWebsiteLead | string {
   const externalId = str(body.externalId, 64);
@@ -117,7 +123,7 @@ export function parseWebsiteLead(body: WebsiteLeadPayload, now: Date = new Date(
   const phone = str(body.contact?.phone, 20);
   const phoneNormalized = normalizePhone(phone);
   // Website intake no longer asks for a number; WhatsApp is how we reach them.
-  if (phoneNormalized && phoneNormalized.length !== 10) return "phone invalid";
+  if (phoneNormalized && !isLeadPhone(phoneNormalized)) return "phone invalid";
 
   const emailRaw = str(body.contact?.email, 254).toLowerCase();
   const email = emailRaw && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw) ? emailRaw : null;
@@ -380,6 +386,34 @@ export function buildEnquiryDoc(
 export type WebsiteLeadResult = { status: number; json: Record<string, unknown> };
 
 /**
+ * Rate-limit key for one lead: phone when present, else email, else externalId.
+ * The website server is the only caller, so per-IP would be a global throttle.
+ */
+export function websiteLeadIdentityKey(lead: Pick<ParsedWebsiteLead, "phoneNormalized" | "email" | "externalId">): string {
+  if (lead.phoneNormalized) return `phone:${lead.phoneNormalized}`;
+  if (lead.email) return `email:${lead.email}`;
+  return `external:${lead.externalId}`;
+}
+
+/**
+ * Per-identity (5/10 min) then global safety cap (200/10 min). Returns false when
+ * either window is full (nothing is counted for the other if the first refuses).
+ */
+export async function consumeWebsiteLeadRateLimits(
+  db: FirebaseFirestore.Firestore,
+  lead: Pick<ParsedWebsiteLead, "phoneNormalized" | "email" | "externalId">,
+  now: Date = new Date(),
+): Promise<boolean> {
+  if (!(await consumeRateLimit(db, websiteLeadIdentityKey(lead), "websiteLead", RATE_LIMITS.websiteLead, now))) {
+    return false;
+  }
+  if (!(await consumeRateLimit(db, "global", "websiteLeadGlobal", RATE_LIMITS.websiteLeadGlobal, now))) {
+    return false;
+  }
+  return true;
+}
+
+/**
  * Creates the enquiry for one website submission (secret already verified).
  *
  * Repeat enquiries vs duplicate deliveries:
@@ -395,11 +429,19 @@ export async function handleWebsiteLead(
   db: FirebaseFirestore.Firestore,
   body: WebsiteLeadPayload,
   now: Date = new Date(),
+  options: { enforceRateLimit?: boolean } = {},
 ): Promise<WebsiteLeadResult> {
   const parsed = parseWebsiteLead(body ?? {}, now);
   if (typeof parsed === "string") {
     logger.warn("websiteLead: rejected", { reason: parsed });
     return { status: 400, json: { ok: false, error: parsed } };
+  }
+
+  if (options.enforceRateLimit) {
+    if (!(await consumeWebsiteLeadRateLimits(db, parsed, now))) {
+      logger.warn("websiteLead: rate limited", { key: websiteLeadIdentityKey(parsed) });
+      return { status: 429, json: { ok: false, error: "too many requests" } };
+    }
   }
 
   // Doc id from the website's lead id: a retried webhook can't create a second enquiry.
@@ -408,7 +450,7 @@ export async function handleWebsiteLead(
     loadEventTypes(db),
     sourceLabel(db),
     activeAdminIds(db),
-    parsed.phoneNormalized.length === 10
+    isLeadPhone(parsed.phoneNormalized)
       ? db.collection("enquiries").where("phoneNormalized", "==", parsed.phoneNormalized).limit(5).get()
       : Promise.resolve(null),
   ]);
@@ -482,7 +524,12 @@ export const websiteLead = onRequest(
       res.status(401).json({ ok: false, error: "unauthorized" });
       return;
     }
-    const result = await handleWebsiteLead(getFirestore(), (req.body ?? {}) as WebsiteLeadPayload);
+    const result = await handleWebsiteLead(
+      getFirestore(),
+      (req.body ?? {}) as WebsiteLeadPayload,
+      new Date(),
+      { enforceRateLimit: true },
+    );
     res.status(result.status).json(result.json);
   },
 );

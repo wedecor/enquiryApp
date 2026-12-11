@@ -188,6 +188,101 @@ aapt dump badging build/app/outputs/flutter-apk/app-release.apk | grep -i activi
 - In-app feedback mechanisms
 - Support ticket trends
 
+## Backups
+
+### Managed daily schedule (scripted)
+
+`scripts/setup_firestore_backup.sh` creates a **managed** Firestore backup schedule
+(`--recurrence=daily --retention=7d`). It does **not** define a GCS bucket name.
+
+```bash
+bash scripts/setup_firestore_backup.sh          # uses .firebaserc default or wedecorenquries
+bash scripts/setup_firestore_backup.sh <project> # optional override
+```
+
+List schedules / backups:
+
+```bash
+gcloud firestore backups schedules list --database='(default)'
+gcloud firestore backups list --database='(default)'
+```
+
+Restore from a managed backup (creates a **new** database; does not overwrite `(default)` in place):
+
+```bash
+gcloud firestore databases restore \
+  --source-backup=projects/PROJECT/locations/LOCATION/backups/BACKUP_ID \
+  --destination-database=restored-YYYYMMDD
+```
+
+### One-off manual GCS export (before write-mode migrations)
+
+Because the schedule script has no GCS bucket, supply a bucket you control via
+`$FIRESTORE_EXPORT_BUCKET` (do not invent a name in docs or scripts):
+
+```bash
+# Manual — set the bucket yourself (must already exist and allow firestore export).
+: "${FIRESTORE_EXPORT_BUCKET:?Set FIRESTORE_EXPORT_BUCKET to your GCS bucket name}"
+gcloud firestore export "gs://${FIRESTORE_EXPORT_BUCKET}/manual-$(date +%Y-%m-%d)"
+```
+
+Pass that same `gs://…` path to migrations as `--confirm-backup=…` when applying.
+
+## Deploy order (remaining-2026-12 / production)
+
+Do **not** skip ahead. Marked **manual** vs **scripted**.
+
+1. **Rotate service-account key in IAM + delete the old key** — *manual*  
+   IAM → Service Accounts → Keys. Move any local key to `~/.config/wedecor/` (never the repo). See `docs/SECRET_ROTATION_PLAYBOOK.md`.
+
+2. **`gcloud auth application-default login` + set project** — *manual*  
+   ```bash
+   gcloud auth application-default login
+   gcloud config set project wedecorenquries
+   ```
+
+3. **Backup setup + one manual export** — *scripted* schedule, *manual* export  
+   ```bash
+   bash scripts/setup_firestore_backup.sh
+   : "${FIRESTORE_EXPORT_BUCKET:?Set FIRESTORE_EXPORT_BUCKET}"
+   gcloud firestore export "gs://${FIRESTORE_EXPORT_BUCKET}/manual-$(date +%Y-%m-%d)"
+   ```
+   (`setup_firestore_backup.sh` has no GCS bucket; you supply `$FIRESTORE_EXPORT_BUCKET`.)
+
+4. **TTL policy on `rate_limits.expireAt`** — *manual* (Console)  
+   Firestore → Time-to-live → collection `rate_limits`, field `expireAt`.  
+   Writers always set `expireAt` as a Firestore **Timestamp** (`functions/src/rateLimit.ts`).
+
+5. **indexes → firestore + storage rules → functions** — *scripted*  
+   ```bash
+   firebase deploy --only firestore:indexes
+   firebase deploy --only firestore:rules,storage
+   cd functions && npm run deploy
+   ```
+
+6. **Migrations: dry-run → review → write with `--confirm-backup`** — *scripted*  
+   ```bash
+   npx tsx scripts/migrations/2026_12_renormalize_foreign_phones.ts
+   npx tsx scripts/migrations/2026_12_renormalize_foreign_phones.ts --apply \
+     --confirm-backup=gs://${FIRESTORE_EXPORT_BUCKET}/manual-YYYY-MM-DD
+   npx tsx scripts/migrations/2026_12_image_urls_to_paths.ts
+   npx tsx scripts/migrations/2026_12_image_urls_to_paths.ts --apply \
+     --confirm-backup=gs://${FIRESTORE_EXPORT_BUCKET}/manual-YYYY-MM-DD
+   ```
+   Do **not** pass `--revoke-tokens` yet.
+
+7. **App build (bump past `2.0.58+90`) → update every staff/admin phone** — *scripted* build, *manual* install  
+   Bump `pubspec.yaml` version/build, ship APK/AAB, confirm all devices updated.
+
+8. **Later: image migration with `--revoke-tokens`** — *scripted*, only after step 7  
+   ```bash
+   npx tsx scripts/migrations/2026_12_image_urls_to_paths.ts --apply \
+     --confirm-backup=gs://${FIRESTORE_EXPORT_BUCKET}/manual-YYYY-MM-DD \
+     --revoke-tokens
+   ```
+
+History size / accidental keys: `docs/REPO_HISTORY_CLEANUP.md` (do **not** run `filter-repo` without a force-push plan).
+
 ## Emergency Procedures
 
 ### Rollback Release

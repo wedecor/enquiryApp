@@ -65,6 +65,26 @@ void main() {
         expect(find.byIcon(Icons.chat), findsNothing);
       });
 
+      testWidgets('shows Mark as contacted on New enquiry with no phone', (tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [contactLauncherProvider.overrideWith((ref) => mockContactLauncher)],
+            child: const MaterialApp(
+              home: Scaffold(
+                body: ContactButtons(
+                  customerPhone: null,
+                  customerName: 'Website Lead',
+                  enquiryId: 'web_lead-1',
+                  statusValue: 'new',
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(find.text('Mark as contacted'), findsOneWidget);
+        expect(find.text('Call'), findsNothing);
+      });
+
       testWidgets('hides buttons when phone number is empty', (tester) async {
         await tester.pumpWidget(createTestWidget(customerPhone: '', customerName: 'John Doe'));
 

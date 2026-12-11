@@ -278,12 +278,14 @@ final userPermissionsProvider = Provider<UserPermissions>((ref) {
 
   return UserPermissions(
     canViewEnquiries: isAdmin || isStaff,
-    canCreateEnquiries: isAdmin,
-    // Mirrors firestore.rules: admins update any enquiry; staff update status and
-    // functions on enquiries assigned to them (see [UserPermissions.canEditEnquiry]).
+    // Staff may create self-assigned New enquiries (firestore.rules staff create).
+    canCreateEnquiries: isAdmin || isStaff,
+    // Mirrors firestore.rules: admins update any enquiry; staff update fields on
+    // enquiries assigned to them (see [UserPermissions.canEditEnquiry]).
     canEditEnquiries: isAdmin || isStaff,
     canEditAllEnquiries: isAdmin,
-    canOpenEditForm: isAdmin,
+    // Staff open the edit form on their own enquiries (no money / assignee / quotes).
+    canOpenEditForm: isAdmin || isStaff,
     canDeleteEnquiries: isAdmin,
     canViewAnalytics: isAdmin,
     canManageUsers: isAdmin,
@@ -363,19 +365,18 @@ class UserPermissions {
   /// - Fill out enquiry forms
   /// - Submit enquiry data to the system
   ///
-  /// Typically restricted to admin users (matches Firestore create rules).
+  /// Admins and staff (staff: self-assigned New only — firestore.rules).
   final bool canCreateEnquiries;
 
   /// Whether the user may update enquiries they can act on (firestore.rules):
-  /// admins any enquiry; staff the status and functions of enquiries assigned
-  /// to them (never money, assignment or the full edit form). Use
-  /// [canEditEnquiry] for a specific enquiry.
+  /// admins any enquiry; staff non-money fields on enquiries assigned to them.
+  /// Use [canEditEnquiry] for a specific enquiry.
   final bool canEditEnquiries;
 
   /// Admin: may update every enquiry, not only assigned ones.
   final bool canEditAllEnquiries;
 
-  /// Admin: may open the full enquiry edit form (customer, money, assignment).
+  /// May open the enquiry edit form (staff: own enquiries, no money/assignee/quotes).
   final bool canOpenEditForm;
 
   /// Whether the user may update status / functions of the enquiry assigned to

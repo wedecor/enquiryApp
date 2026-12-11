@@ -27,6 +27,7 @@ import '../../data/customer_lookup_service.dart';
 import '../../data/enquiry_image_uploader.dart';
 import '../../domain/booking_amounts.dart';
 import '../../domain/enquiry_change_set.dart';
+import '../../domain/enquiry_images.dart';
 import '../../domain/enquiry_lifecycle.dart';
 import '../../domain/enquiry_location.dart';
 import '../../domain/enquiry_prefill.dart';
@@ -189,11 +190,12 @@ class _EnquiryFormScreenState extends ConsumerState<EnquiryFormScreen>
   Widget build(BuildContext context) {
     // Watch role provider directly to handle loading state properly
     final isAdmin = ref.watch(isAdminProvider);
+    final canCreate = ref.watch(userPermissionsProvider).canCreateEnquiries;
 
-    if (widget.mode == 'create' && !isAdmin) {
+    if (widget.mode == 'create' && !canCreate) {
       return _stateFrame(
         Text(
-          'Only admins can create enquiries',
+          'You do not have permission to create enquiries',
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodyLarge,
         ),
@@ -249,18 +251,29 @@ class _EnquiryFormScreenState extends ConsumerState<EnquiryFormScreen>
           if (value != null) setState(() => _selectedSource = value);
         },
         showLeadSource: true,
-        // New enquiries are always created as 'new' (see _createEnquiry),
-        // so the status picker only appears when editing.
-        showStatus: widget.mode == 'edit',
+        // Staff create/edit: status stays New on create; edit uses status control
+        // elsewhere. Admin edit shows the picker.
+        showStatus: widget.mode == 'edit' && isAdmin,
       ),
-      EnquiryFormFinancialFields(
-        totalCostController: _totalCostController,
-        advancePaidController: _advancePaidController,
-        parseDouble: _parseDouble,
-        quotedAmountController: _quotedAmountController,
-        quotedAt: _quotedAt,
-        onQuotedAtChanged: (value) => setState(() => _quotedAt = value),
-      ),
+      if (widget.mode == 'create') ...[
+        const SizedBox(height: kEnquiryFieldGap),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Already spoke to the customer'),
+          subtitle: const Text('Logs a call contact; status stays New'),
+          value: _alreadySpokeToCustomer,
+          onChanged: (value) => setState(() => _alreadySpokeToCustomer = value),
+        ),
+      ],
+      if (isAdmin)
+        EnquiryFormFinancialFields(
+          totalCostController: _totalCostController,
+          advancePaidController: _advancePaidController,
+          parseDouble: _parseDouble,
+          quotedAmountController: _quotedAmountController,
+          quotedAt: _quotedAt,
+          onQuotedAtChanged: (value) => setState(() => _quotedAt = value),
+        ),
       EnquiryFormSection(
         eyebrow: 'Notes',
         title: 'Additional Information',
@@ -279,7 +292,7 @@ class _EnquiryFormScreenState extends ConsumerState<EnquiryFormScreen>
       ),
       EnquiryFormImagesSection(
         selectedImages: _selectedImages,
-        existingImageUrls: _existingImageUrls,
+        existingImages: _existingImages,
         onPickImages: _pickImages,
         onRemoveImage: _removeImage,
         onRemoveExistingImage: _removeExistingImage,

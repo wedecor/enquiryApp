@@ -62,6 +62,8 @@ export type PlanInput = {
   admins: readonly ActiveUser[];
   /** The enquiry's current assignee if that user is active, else null. */
   assignee: ActiveUser | null;
+  /** Actor who caused the event (for staff-created wording). */
+  actor?: ActiveUser | null;
   oldStatus: string | null;
   notifyAdmins: boolean;
   notifyAssignee: boolean;
@@ -153,8 +155,13 @@ export function planEnquiryNotifications(input: PlanInput): PlannedNotification[
 
   switch (event) {
     case "created": {
+      const actor = input.actor ?? null;
+      const body =
+        actor?.role === "staff"
+          ? `New enquiry by ${actor.name}`
+          : `New enquiry from ${customerName} for ${eventType}`;
       for (const admin of otherAdmins) {
-        add(admin.uid, "New Enquiry Created", `New enquiry from ${customerName} for ${eventType}`, "new_enquiry", {
+        add(admin.uid, "New Enquiry Created", body, "new_enquiry", {
           customerName,
           eventType,
           createdBy: actorUid,
@@ -396,12 +403,19 @@ export async function handleEnquiryWrittenNotify(
   if (derived.length === 0 || !after) return 0;
 
   const assigneeUid = str(after.assignedTo);
-  const [adminSnap, assigneeSnap] = await Promise.all([
+  const actorUids = [...new Set(derived.map((d) => d.actorUid).filter(Boolean))];
+  const [adminSnap, assigneeSnap, ...actorSnaps] = await Promise.all([
     db.collection("users").where("role", "==", "admin").get(),
     assigneeUid ? db.collection("users").doc(assigneeUid).get() : Promise.resolve(null),
+    ...actorUids.map((uid) => db.collection("users").doc(uid).get()),
   ]);
   const admins = adminSnap.docs.map(toActiveUser).filter((u): u is ActiveUser => u !== null && u.role === "admin");
   const assignee = assigneeSnap ? toActiveUser(assigneeSnap) : null;
+  const actorsByUid = new Map<string, ActiveUser>();
+  for (const snap of actorSnaps) {
+    const user = toActiveUser(snap);
+    if (user) actorsByUid.set(user.uid, user);
+  }
 
   const seenUids = new Set<string>();
   const toSend: Array<PlannedNotification & { event: EnquiryEventKind; actorUid: string }> = [];
@@ -414,6 +428,7 @@ export async function handleEnquiryWrittenNotify(
       enquiry: after,
       admins,
       assignee,
+      actor: actorsByUid.get(d.actorUid) ?? null,
       oldStatus: d.oldStatus ?? null,
       notifyAdmins: d.notifyAdmins,
       notifyAssignee: d.notifyAssignee,

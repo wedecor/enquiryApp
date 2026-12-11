@@ -280,6 +280,43 @@ describe("mergeDuplicateEnquiries (emulator)", { skip: !hasEmulator }, () => {
     assert.deepEqual(tgtHistory.sort(), ["images", "mergedFrom", "notes"]);
   });
 
+  it("copies Storage images into the target's folder and lists them in imagePaths", async () => {
+    const url = (path: string) =>
+      `https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/${encodeURIComponent(path)}?alt=media&token=t`;
+    await seedPair(
+      {
+        imagePaths: ["enquiries/src/images/1_new.jpg"],
+        images: [url("enquiries/src/images/0_old.jpg"), url("enquiries/src/images/1_new.jpg"), "https://example.com/x.png"],
+      },
+      { imagePaths: ["enquiries/tgt/images/0_old.jpg"], images: [] },
+    );
+    const copies: Array<[string, string]> = [];
+    const result = await mergeDuplicateEnquiries(db, { sourceId: "src", targetId: "tgt" }, admin, {
+      copyImage: async (from, to) => {
+        copies.push([from, to]);
+      },
+    });
+
+    // 0_old.jpg already sits in the target's folder (an earlier, partly failed run): not copied again.
+    assert.deepEqual(copies, [["enquiries/src/images/1_new.jpg", "enquiries/tgt/images/1_new.jpg"]]);
+    assert.equal(result.imagesAdded, 2);
+    const tgt = (await enq("tgt").get()).data()!;
+    assert.deepEqual(tgt.imagePaths, ["enquiries/tgt/images/0_old.jpg", "enquiries/tgt/images/1_new.jpg"]);
+    assert.deepEqual(tgt.images, ["https://example.com/x.png"]);
+  });
+
+  it("skips an image whose copy fails, and still merges", async () => {
+    await seedPair({ imagePaths: ["enquiries/src/images/a.jpg", "enquiries/src/images/b.jpg"] });
+    const result = await mergeDuplicateEnquiries(db, { sourceId: "src", targetId: "tgt" }, admin, {
+      copyImage: async (from) => {
+        if (from.endsWith("a.jpg")) throw new Error("not found");
+      },
+    });
+    assert.equal(result.imagesAdded, 1);
+    assert.deepEqual((await enq("tgt").get()).get("imagePaths"), ["enquiries/tgt/images/b.jpg"]);
+    assert.equal((await enq("src").get()).get("mergedInto"), "tgt");
+  });
+
   it("copies contacts, quotations and history to the target (tagged mergedFrom), keeping the source's", async () => {
     await seedPair();
     await enq("src").collection("contacts").doc("c1").set({ type: "call", by: "staff1", at: Timestamp.now() });

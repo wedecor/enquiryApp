@@ -3,20 +3,14 @@
  * One-time migration: Move FCM tokens from users/{uid} to private subcollection
  * 
  * Usage:
- *   export GOOGLE_APPLICATION_CREDENTIALS="$PWD/serviceAccountKey.json"
+ *   Credentials: gcloud ADC or GOOGLE_APPLICATION_CREDENTIALS (see scripts/lib/adminApp.ts)
  *   npm run migrate:tokens
  */
 
-import { initializeApp, applicationDefault } from "firebase-admin/app";
-import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import { FieldValue } from "firebase-admin/firestore";
+import { adminDb } from "../lib/adminApp.js";
 
-if (!process.env.GOOGLE_APPLICATION_CREDENTIALS) {
-  console.error('❌ Set GOOGLE_APPLICATION_CREDENTIALS to your serviceAccountKey.json');
-  process.exit(1);
-}
-
-initializeApp({ credential: applicationDefault() });
-const db = getFirestore();
+const db = adminDb();
 
 interface MigrationStats {
   usersSeen: number;

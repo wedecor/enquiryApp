@@ -130,6 +130,7 @@ void main() {
           expect(restoredEnq.exists, isTrue);
           expect(restoredEnq.data()!['customerName'], 'Rohan');
           expect(restoredEnq.data()!.containsKey('totalCost'), isFalse);
+          expect(restoredEnq.data()!['restoredAt'], isA<Timestamp>());
 
           final restoredFin = await EnquiryFinancials.ref(fakeDb, 'enq-2').get();
           expect(restoredFin.exists, isTrue);

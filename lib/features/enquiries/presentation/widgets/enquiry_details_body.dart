@@ -9,6 +9,7 @@ import '../../../../shared/widgets/enquiry_history_widget.dart';
 import '../../../../ui/primitives/primitives.dart';
 import '../../../reengagement/presentation/widgets/yearly_reminder_card.dart';
 import '../../data/customer_lookup_service.dart';
+import '../../domain/enquiry_images.dart';
 import '../../domain/enquiry_lifecycle.dart';
 import '../../domain/enquiry_location.dart';
 import '../../domain/event_functions.dart';
@@ -62,7 +63,7 @@ class EnquiryDetailsBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final images = (enquiryData['images'] as List?)?.cast<dynamic>() ?? const [];
+    final images = enquiryImageRefs(enquiryData);
     final customerPhone = (enquiryData['customerPhone'] as String?)?.trim() ?? '';
     final width = MediaQuery.sizeOf(context).width;
     final side = ((width - _maxContentWidth) / 2).clamp(AppTokens.space4, double.infinity);

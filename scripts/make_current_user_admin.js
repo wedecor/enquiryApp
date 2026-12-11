@@ -1,17 +1,10 @@
 // Quick script to make the current signed-in user an admin
 // This helps with testing the admin role gating
 
-const admin = require('firebase-admin');
+import { FieldValue } from 'firebase-admin/firestore';
+import { adminDb } from './lib/adminApp.mjs';
 
-// Initialize Firebase Admin
-if (!admin.apps.length) {
-  admin.initializeApp({
-    credential: admin.credential.applicationDefault(),
-    projectId: 'wedecorenquries'
-  });
-}
-
-const db = admin.firestore();
+const db = adminDb();
 
 async function makeCurrentUserAdmin() {
   try {
@@ -46,7 +39,7 @@ async function makeCurrentUserAdmin() {
         await adminUser.ref.update({
           role: 'admin',
           active: true,
-          updatedAt: admin.firestore.FieldValue.serverTimestamp()
+          updatedAt: FieldValue.serverTimestamp()
         });
         console.log('✅ Updated user to admin role!');
       } else {

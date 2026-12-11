@@ -5,6 +5,7 @@ import { isActiveUserData } from "./auth";
 import { IST_OFFSET_MS, IST_TIME_ZONE, istDayStart } from "./istTime";
 import { notificationExpireAt } from "./notificationTtl";
 import { canonicalStatus, rawStatusValuesFor } from "./statusVocabulary";
+import { WEBSITE_LEAD_CREATED_BY } from "./websiteLeads";
 
 const QUERY_LIMIT = 500;
 const TWO_H_MS = 2 * 60 * 60 * 1000;
@@ -78,6 +79,9 @@ export function planUncontactedAlert(
   if (data.mergedInto) return null;
   if (canonicalStatus(data.statusValue) !== "new") return null;
   if (data.firstContactAt != null || data.lastContactAt != null) return null;
+  // Manual / staff / admin creates never alert — only website form leads.
+  // (App create stamps contact when "Already spoke" is on; this covers old builds.)
+  if (str(data.createdBy) !== WEBSITE_LEAD_CREATED_BY) return null;
 
   const createdAt = toDate(data.createdAt);
   if (!createdAt) return null;
@@ -116,25 +120,36 @@ function truncate(value: string, max: number): string {
   return value.length <= max ? value : `${value.slice(0, max - 1)}…`;
 }
 
+/** True when the enquiry has a phone we can dial or WhatsApp (≥7 digits). */
+export function hasUsableContactPhone(data: Record<string, unknown>): boolean {
+  const norm = str(data.phoneNormalized) ?? "";
+  if (norm.length >= 7) return true;
+  const raw = `${str(data.customerPhone) ?? ""}${str(data.whatsappNumber) ?? ""}`;
+  return raw.replace(/\D/g, "").length >= 7;
+}
+
 export function uncontactedNotificationContent(
   enquiryId: string,
   data: Record<string, unknown>,
 ): { title: string; body: string; type: string; data: Record<string, string> } {
   const customer = str(data.customerName) ?? "Customer";
-  const typeLabel = eventTypeLabelOf(data);
-  const eventDate = toDate(data.eventDate);
-  const dateLabel = eventDate
-    ? new Intl.DateTimeFormat("en-IN", {
-        timeZone: "Asia/Kolkata",
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      }).format(eventDate)
-    : "";
-  const detail = [typeLabel, dateLabel].filter(Boolean).join(", ");
+  let body = "No number — reply to their WhatsApp/website message";
+  if (hasUsableContactPhone(data)) {
+    const typeLabel = eventTypeLabelOf(data);
+    const eventDate = toDate(data.eventDate);
+    const dateLabel = eventDate
+      ? new Intl.DateTimeFormat("en-IN", {
+          timeZone: "Asia/Kolkata",
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        }).format(eventDate)
+      : "";
+    body = truncate([typeLabel, dateLabel].filter(Boolean).join(", ") || "New enquiry waiting", 500);
+  }
   return {
     title: `No one has contacted ${customer} yet`,
-    body: truncate(detail || "New enquiry waiting", 500),
+    body,
     type: "lead_uncontacted",
     data: { type: "lead_uncontacted", enquiryId },
   };

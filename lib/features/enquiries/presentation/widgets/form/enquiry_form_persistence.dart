@@ -28,9 +28,13 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
   /// Once the admin picks an assignee manually, lookup won't overwrite it.
   bool _assigneeTouchedByUser = false;
   String _selectedSource = 'instagram'; // default — user changes at creation
+  /// Create mode: default ON so manual enquiries don't look "uncontacted".
+  bool _alreadySpokeToCustomer = true;
   final List<XFile> _selectedImages = [];
-  final List<String> _existingImageUrls = []; // URLs from Firestore
-  final List<String> _pendingRemovedImageUrls = [];
+
+  /// Stored images: Storage paths or legacy URLs (see `enquiryImageRefs`).
+  final List<String> _existingImages = [];
+  final List<String> _pendingRemovedImages = [];
   bool _isLoading = false;
   bool _hydrated = false;
   String? _pendingCreateEnquiryId;
@@ -55,7 +59,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
   // made while this form was open.
   String? _initialStatus;
   String? _initialAssignedTo;
-  List<String> _initialImageUrls = const [];
+  List<String> _initialImages = const [];
 
   /// Snapshot of the editable fields as loaded, and the doc's `updatedAt` then. The
   /// save writes only fields that differ from this and detects edits made by someone
@@ -167,27 +171,11 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
             _soloFunction = storedFunctions.first;
           }
 
-          // Load existing images
-          _existingImageUrls.clear();
-          if (data['images'] != null) {
-            final images = data['images'] as List<dynamic>?;
-            if (images != null && images.isNotEmpty) {
-              final imageUrls = images
-                  .map((e) => e.toString())
-                  .where((url) => url.isNotEmpty)
-                  .toList();
-              _existingImageUrls.addAll(imageUrls);
-              Log.d(
-                'EnquiryFormScreen loaded images',
-                data: {'count': imageUrls.length, 'urls': imageUrls},
-              );
-            } else {
-              Log.d('EnquiryFormScreen images field is empty or null');
-            }
-          } else {
-            Log.d('EnquiryFormScreen no images field found in document');
-          }
-          _initialImageUrls = List.unmodifiable(_existingImageUrls);
+          // Existing images: imagePaths, plus legacy URLs not migrated yet.
+          _existingImages
+            ..clear()
+            ..addAll(enquiryImageRefs(data));
+          _initialImages = List.unmodifiable(_existingImages);
           _initialValues = enquiryEditValuesFromData(data);
           _initialUpdatedAt = data['updatedAt'];
 
@@ -705,6 +693,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
   Future<void> _createEnquiry(UserModel currentUser) async {
     final firestoreService = ref.read(firestoreServiceProvider);
     final dropdownLookup = await ref.read(dropdownLookupProvider.future);
+    final isAdmin = ref.read(isAdminProvider);
 
     const statusValue = 'new';
     final statusLabel = dropdownLookup.labelForStatus(statusValue);
@@ -723,10 +712,13 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     final priorityValue = _selectedPriority ?? 'medium';
     final priorityLabel = dropdownLookup.labelForPriority(priorityValue);
 
-    // Payment status follows the amounts; no total means no payment status.
-    final totalCost = _parseDouble(_totalCostController.text);
-    final advancePaid = _parseDouble(_advancePaidController.text);
-    final paymentStatusValue = derivePaymentStatus(total: totalCost, advance: advancePaid);
+    // Staff creates are always self-assigned New with no money / quotes.
+    final assignedTo = isAdmin ? _selectedAssignedTo : currentUser.uid;
+    final totalCost = isAdmin ? _parseDouble(_totalCostController.text) : null;
+    final advancePaid = isAdmin ? _parseDouble(_advancePaidController.text) : null;
+    final paymentStatusValue = isAdmin
+        ? derivePaymentStatus(total: totalCost, advance: advancePaid)
+        : null;
     final paymentStatusLabel = paymentStatusValue == null
         ? null
         : dropdownLookup.labelForPaymentStatus(paymentStatusValue);
@@ -734,7 +726,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     final sourceValue = _selectedSource;
     final sourceLabel = dropdownLookup.labelForSource(sourceValue);
 
-    final quoteFields = _quoteFields(const {});
+    final quoteFields = isAdmin ? _quoteFields(const {}) : const <String, Object?>{};
     final pendingId = _pendingCreateEnquiryId ??= firestoreService.newEnquiryId();
 
     final enquiryId = await firestoreService.createEnquiry(
@@ -755,7 +747,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       totalCost: totalCost,
       advancePaid: advancePaid,
       paymentStatus: paymentStatusValue,
-      assignedTo: _selectedAssignedTo,
+      assignedTo: assignedTo,
       statusValue: statusValue,
       statusLabel: statusLabel,
       eventTypeLabel: eventTypeLabel,
@@ -770,15 +762,16 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       locationArea: place?.area,
       locationCity: place?.city,
       functions: functions,
+      alreadySpokeToCustomer: _alreadySpokeToCustomer,
     );
 
-    // Upload reference images if any and save URLs
+    // Upload reference images if any and save their Storage paths
     if (_selectedImages.isNotEmpty) {
       try {
-        final urls = await _uploadImages(enquiryId);
-        if (urls.isNotEmpty) {
+        final paths = await _uploadImages(enquiryId);
+        if (paths.isNotEmpty) {
           await firestoreService.updateEnquiry(enquiryId, {
-            'images': FieldValue.arrayUnion(urls),
+            kImagePathsField: FieldValue.arrayUnion(paths),
             'updatedBy': currentUser.uid,
           });
           // Clear selected images after successful upload
@@ -799,13 +792,13 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     }
 
     // Record audit trail for assignment if assigned
-    if (_selectedAssignedTo != null) {
+    if (assignedTo != null) {
       final auditService = ref.read(auditServiceProvider);
       await auditService.recordChange(
         enquiryId: enquiryId,
         fieldChanged: 'assignedTo',
         oldValue: null,
-        newValue: _selectedAssignedTo!,
+        newValue: assignedTo,
       );
     }
 
@@ -854,7 +847,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       notes: _notesController.text,
       source: _selectedSource,
       priority: _selectedPriority,
-      images: [..._existingImageUrls, for (final x in _selectedImages) 'local:${x.path}'],
+      images: [..._existingImages, for (final x in _selectedImages) 'local:${x.path}'],
       totalCost: _parseDouble(_totalCostController.text),
       advancePaid: _parseDouble(_advancePaidController.text),
       quotedAmount: _parseDouble(_quotedAmountController.text),
@@ -1108,27 +1101,21 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     }
 
     // Images: upload only when the user changed them. Removals are applied to the
-    // server's current list, so images someone else added meanwhile are kept.
+    // server's current lists, so images someone else added meanwhile are kept.
+    // New uploads are stored as Storage paths (imagePaths), never as URLs.
     final imagesWritten = w(EnquiryEditField.images);
-    final rawServerImages = oldEnquiryData['images'];
-    final serverImages = <String>[
-      if (rawServerImages is List)
-        for (final e in rawServerImages)
-          if (e.toString().isNotEmpty) e.toString(),
-    ];
-    final removedImageUrls = _initialImageUrls
-        .where((u) => !_existingImageUrls.contains(u))
-        .toSet();
-    List<String> newImageUrls = [];
+    final serverImageCount = enquiryImageRefs(oldEnquiryData).length;
+    final removedImages = _initialImages.where((r) => !_existingImages.contains(r)).toSet();
+    List<String> newImagePaths = [];
     if (imagesWritten && _selectedImages.isNotEmpty) {
       try {
-        final urls = await _uploadImages(widget.enquiryId!);
-        if (urls.isNotEmpty) {
+        final paths = await _uploadImages(widget.enquiryId!);
+        if (paths.isNotEmpty) {
           Log.d(
             'EnquiryFormScreen uploaded new images',
-            data: {'enquiryId': widget.enquiryId, 'urlCount': urls.length, 'urls': urls},
+            data: {'enquiryId': widget.enquiryId, 'count': paths.length},
           );
-          newImageUrls = urls;
+          newImagePaths = paths;
           // Clear selected images after successful upload
           if (mounted) {
             setState(() {
@@ -1146,16 +1133,24 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
         // Continue with update even if image upload fails
       }
     }
-    final imagesEditedLocally = imagesWritten && removedImageUrls.isNotEmpty;
-    final finalImageUrls = <String>[
-      ...serverImages.where((u) => !removedImageUrls.contains(u)),
-      ...newImageUrls.where((u) => !serverImages.contains(u)),
-    ];
+    final imagesEditedLocally = imagesWritten && removedImages.isNotEmpty;
+    final imageLists = imagesEditedLocally
+        ? enquiryImageListsAfterEdit(
+            oldEnquiryData,
+            removedRefs: removedImages,
+            addedPaths: newImagePaths,
+          )
+        : const <String, List<String>>{};
+    final newImageCount = !imagesWritten
+        ? serverImageCount
+        : imagesEditedLocally
+        ? enquiryImageRefs({...oldEnquiryData, ...imageLists}).length
+        : serverImageCount + newImagePaths.length;
 
     // Update UI state to include new images for immediate display
-    if (newImageUrls.isNotEmpty && mounted) {
+    if (newImagePaths.isNotEmpty && mounted) {
       setState(() {
-        _existingImageUrls.addAll(newImageUrls);
+        _existingImages.addAll(newImagePaths);
       });
     }
 
@@ -1165,12 +1160,13 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
         'enquiryId': widget.enquiryId,
         'written': imagesWritten,
         'editedLocally': imagesEditedLocally,
-        'newCount': newImageUrls.length,
-        'totalCount': finalImageUrls.length,
+        'newCount': newImagePaths.length,
+        'totalCount': newImageCount,
       },
     );
 
-    final quoteFields = w(EnquiryEditField.quote)
+    final isAdminSave = ref.read(isAdminProvider);
+    final quoteFields = isAdminSave && w(EnquiryEditField.quote)
         ? _quoteFields(oldEnquiryData)
         : const <String, Object?>{};
 
@@ -1262,17 +1258,15 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       if (reopening)
         for (final field in EnquiryStageFields.lostOnlyFields) field: FieldValue.delete(),
       if (lostChoice != null) ...lostChoice.toFields(),
-      ...quoteFields,
-      // Financial fields are admin-only in the rules: written only when the amounts
-      // actually change, so a staff save that leaves them untouched isn't denied.
-      // A null payment status (no total) clears paymentStatus*.
-      ...amountFields,
-      if (assigneeWrite) 'assignedTo': _selectedAssignedTo,
+      if (isAdminSave) ...quoteFields,
+      // Financial / assignee are admin-only; staff edit form never writes them.
+      if (isAdminSave) ...amountFields,
+      if (isAdminSave && assigneeWrite) 'assignedTo': _selectedAssignedTo,
       if (imagesWritten)
         if (imagesEditedLocally)
-          'images': finalImageUrls
-        else if (newImageUrls.isNotEmpty)
-          'images': FieldValue.arrayUnion(newImageUrls),
+          ...imageLists
+        else if (newImagePaths.isNotEmpty)
+          kImagePathsField: FieldValue.arrayUnion(newImagePaths),
     };
 
     if (updates.isEmpty) {
@@ -1346,12 +1340,8 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
         newNotes: newDescription,
         sourceValue: sourceValue,
         quoteFields: quoteFields,
-        oldImageCount: serverImages.length,
-        newImageCount: !imagesWritten
-            ? serverImages.length
-            : imagesEditedLocally
-            ? finalImageUrls.length
-            : serverImages.length + newImageUrls.length,
+        oldImageCount: serverImageCount,
+        newImageCount: newImageCount,
       ),
       {
         ...write,
@@ -1405,17 +1395,20 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
 
     // Delete removed images from Storage only after the enquiry save succeeds,
     // and only for admins (staff do not have Storage delete permissions).
-    if (_pendingRemovedImageUrls.isNotEmpty) {
+    if (_pendingRemovedImages.isNotEmpty) {
       if (imagesWritten && ref.read(isAdminProvider)) {
-        for (final url in List<String>.of(_pendingRemovedImageUrls)) {
+        final storage = FirebaseStorage.instance;
+        final deleted = <String>{};
+        for (final image in List<String>.of(_pendingRemovedImages)) {
+          if (!deleted.add(imageRefKey(image))) continue;
           try {
-            await FirebaseStorage.instance.refFromURL(url).delete();
+            await (isImageUrl(image) ? storage.refFromURL(image) : storage.ref(image)).delete();
           } catch (e) {
-            Log.w('Could not delete image from storage', data: {'url': url, 'error': e.toString()});
+            Log.w('Could not delete image from storage', data: {'error': e.toString()});
           }
         }
       }
-      _pendingRemovedImageUrls.clear();
+      _pendingRemovedImages.clear();
     }
 
     // Best-effort device-contact rename, only when name / phone / event date changed.
@@ -1480,11 +1473,11 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
   }
 
   void _removeExistingImage(int index) {
-    if (index < 0 || index >= _existingImageUrls.length) return;
+    if (index < 0 || index >= _existingImages.length) return;
     setState(() {
-      final removedUrl = _existingImageUrls.removeAt(index);
-      if (!_pendingRemovedImageUrls.contains(removedUrl)) {
-        _pendingRemovedImageUrls.add(removedUrl);
+      final removed = _existingImages.removeAt(index);
+      if (!_pendingRemovedImages.contains(removed)) {
+        _pendingRemovedImages.add(removed);
       }
     });
   }

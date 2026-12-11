@@ -3,6 +3,7 @@ import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore, FieldValue, Transaction } from "firebase-admin/firestore";
+import { enforceRateLimit, RATE_LIMITS } from "./rateLimit";
 import { getMessaging } from "firebase-admin/messaging";
 import { getAuth } from "firebase-admin/auth";
 // Removed deprecated config import for Firebase Functions v2
@@ -94,6 +95,7 @@ export const inviteUser = onCall<InviteUserRequest, Promise<InviteUserResponse>>
     if (!isRequestingUserAdmin) {
       throw new HttpsError('permission-denied', 'Admin privileges required to invite users');
     }
+    await enforceRateLimit(getFirestore(), request.auth.uid, 'userAdmin', RATE_LIMITS.userAdmin);
 
     const { name, role } = request.data ?? ({} as Partial<InviteUserRequest>);
     const email = typeof request.data?.email === 'string' ? request.data.email.trim() : '';
@@ -484,6 +486,7 @@ export const adminUpdateUser = onCall<AdminUpdateUserRequest, Promise<AdminUpdat
     if (!(await isAdmin(callerUid))) {
       throw new HttpsError('permission-denied', 'Admin privileges required to update users');
     }
+    await enforceRateLimit(getFirestore(), callerUid, 'userAdmin', RATE_LIMITS.userAdmin);
 
     const input = (request.data ?? {}) as Partial<AdminUpdateUserRequest>;
     const uid = typeof input.uid === 'string' ? input.uid.trim() : '';
@@ -703,6 +706,7 @@ export {
   scheduleReengagements,
   onEnquiryCompletedStampOccasion,
   onEnquiryDeletedSkipReminders,
+  onEnquiryRestoredUnskipReminders,
   runReengagementNow,
 } from "./reengagement";
 export { websiteLead, websiteFormOptions } from "./websiteLeads";

@@ -2,12 +2,10 @@
 set -euo pipefail
 
 # Configuration
-KEY_FILE="${KEY_FILE:-serviceAccountKey.json}"
 ENV_FILE="${ENV_FILE:-.env}"
 
 echo "🌱 WeDecor Local Seeding"
 echo "Environment: $ENV_FILE"
-echo "Service Account: $KEY_FILE"
 echo ""
 
 # Check if .env file exists
@@ -34,18 +32,16 @@ fi
 
 echo "✅ ADMIN_UID found: $ADMIN_UID"
 
-# Set up credentials
-if [[ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ]]; then
-    echo "✅ Using existing GOOGLE_APPLICATION_CREDENTIALS: $GOOGLE_APPLICATION_CREDENTIALS"
-elif [[ -f "$KEY_FILE" ]]; then
-    export GOOGLE_APPLICATION_CREDENTIALS="$PWD/$KEY_FILE"
-    echo "✅ Using service account key: $GOOGLE_APPLICATION_CREDENTIALS"
+# Credentials: scripts/lib/adminApp.ts (GOOGLE_APPLICATION_CREDENTIALS, else gcloud ADC).
+# A serviceAccountKey.json in the project folder is never picked up automatically.
+if [[ -n "${KEY_FILE:-}" ]]; then
+    [[ -f "$KEY_FILE" ]] || { echo "❌ KEY_FILE not found: $KEY_FILE"; exit 1; }
+    export GOOGLE_APPLICATION_CREDENTIALS="$(cd "$(dirname "$KEY_FILE")" && pwd)/$(basename "$KEY_FILE")"
+    echo "✅ Using KEY_FILE: $GOOGLE_APPLICATION_CREDENTIALS"
+elif [[ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ]]; then
+    echo "✅ Using GOOGLE_APPLICATION_CREDENTIALS: $GOOGLE_APPLICATION_CREDENTIALS"
 else
-    echo "❌ No authentication method found"
-    echo "   Either:"
-    echo "   1. Set GOOGLE_APPLICATION_CREDENTIALS environment variable"
-    echo "   2. Create $KEY_FILE using: ./scripts/01_create_service_account_and_key.sh"
-    exit 1
+    echo "✅ Using Application Default Credentials (gcloud auth application-default login)"
 fi
 
 # Install dependencies

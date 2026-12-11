@@ -4,11 +4,12 @@ import 'package:we_decor_enquiries/core/providers/role_provider.dart';
 void main() {
   const staff = UserPermissions(
     canViewEnquiries: true,
-    canCreateEnquiries: false,
+    canCreateEnquiries: true,
     canEditEnquiries: true,
     canDeleteEnquiries: false,
     canViewAnalytics: false,
     canManageUsers: false,
+    canOpenEditForm: true,
   );
   const admin = UserPermissions(
     canViewEnquiries: true,
@@ -21,11 +22,12 @@ void main() {
     canOpenEditForm: true,
   );
 
-  test('staff may update status / functions only on enquiries assigned to them', () {
+  test('staff may create and edit enquiries assigned to them', () {
+    expect(staff.canCreateEnquiries, isTrue);
+    expect(staff.canOpenEditForm, isTrue);
     expect(staff.canEditEnquiry(assignedTo: 'staff1', currentUid: 'staff1'), isTrue);
     expect(staff.canEditEnquiry(assignedTo: 'staff2', currentUid: 'staff1'), isFalse);
     expect(staff.canEditEnquiry(assignedTo: null, currentUid: 'staff1'), isFalse);
-    expect(staff.canOpenEditForm, isFalse, reason: 'full edit form stays admin-only');
   });
 
   test('admins may update any enquiry and open the full form', () {

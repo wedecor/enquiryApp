@@ -129,6 +129,7 @@ class EnquiryDetailsHeader extends ConsumerWidget {
             eventType: eventTypeLabel,
             eventDate: eventDate,
             firstContact: firstContact,
+            statusValue: statusValue,
           ),
           if (showThankYou)
             ReviewRequestButton(

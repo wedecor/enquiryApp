@@ -1,6 +1,6 @@
 # PowerShell script for Windows users
 param(
-    [string]$KeyFile = "serviceAccountKey.json",
+    [string]$KeyFile = "",
     [string]$EnvFile = ".env"
 )
 
@@ -8,7 +8,6 @@ $ErrorActionPreference = "Stop"
 
 Write-Host "🌱 WeDecor Local Seeding (Windows)" -ForegroundColor Green
 Write-Host "Environment: $EnvFile"
-Write-Host "Service Account: $KeyFile"
 Write-Host ""
 
 # Check if .env file exists
@@ -38,18 +37,19 @@ if ([string]::IsNullOrWhiteSpace($adminUid) -or $adminUid -eq "your_firebase_aut
 
 Write-Host "✅ ADMIN_UID found: $adminUid" -ForegroundColor Green
 
-# Set up credentials
-if ($env:GOOGLE_APPLICATION_CREDENTIALS) {
-    Write-Host "✅ Using existing GOOGLE_APPLICATION_CREDENTIALS: $env:GOOGLE_APPLICATION_CREDENTIALS" -ForegroundColor Green
-} elseif (Test-Path $KeyFile) {
+# Credentials: scripts/lib/adminApp.ts (GOOGLE_APPLICATION_CREDENTIALS, else gcloud ADC).
+# A serviceAccountKey.json in the project folder is never picked up automatically.
+if ($KeyFile) {
+    if (-Not (Test-Path $KeyFile)) {
+        Write-Host "❌ KeyFile not found: $KeyFile" -ForegroundColor Red
+        exit 1
+    }
     $env:GOOGLE_APPLICATION_CREDENTIALS = (Resolve-Path $KeyFile).Path
-    Write-Host "✅ Using service account key: $env:GOOGLE_APPLICATION_CREDENTIALS" -ForegroundColor Green
+    Write-Host "✅ Using KeyFile: $env:GOOGLE_APPLICATION_CREDENTIALS" -ForegroundColor Green
+} elseif ($env:GOOGLE_APPLICATION_CREDENTIALS) {
+    Write-Host "✅ Using GOOGLE_APPLICATION_CREDENTIALS: $env:GOOGLE_APPLICATION_CREDENTIALS" -ForegroundColor Green
 } else {
-    Write-Host "❌ No authentication method found" -ForegroundColor Red
-    Write-Host "   Either:"
-    Write-Host "   1. Set GOOGLE_APPLICATION_CREDENTIALS environment variable"
-    Write-Host "   2. Create $KeyFile using gcloud or Firebase Console"
-    exit 1
+    Write-Host "✅ Using Application Default Credentials (gcloud auth application-default login)" -ForegroundColor Green
 }
 
 # Install dependencies

@@ -6,13 +6,13 @@
  * Dropdowns: deactivate legacy status items (active: false)
  *
  * Usage:
- *   export GOOGLE_APPLICATION_CREDENTIALS="$PWD/serviceAccountKey.json"
+ *   Credentials: gcloud ADC or GOOGLE_APPLICATION_CREDENTIALS (see scripts/lib/adminApp.ts)
  *   npx tsx scripts/migrations/2026_07_simplify_statuses.ts           # dry-run
  *   npx tsx scripts/migrations/2026_07_simplify_statuses.ts --apply
  */
 
 import "dotenv/config";
-import { db } from "../../src/lib/firebaseAdmin.js";
+import { adminDb as db } from "../lib/adminApp.js";
 import { FieldValue } from "firebase-admin/firestore";
 
 const firestore = db();

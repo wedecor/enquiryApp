@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/logging/logger.dart';
+import '../../../core/utils/callable_errors.dart';
 
 /// Another approved booking on the same event day (minimal fields only).
 class ApprovedBooking {
@@ -255,6 +256,7 @@ class BookingClashService {
     } catch (e, st) {
       Log.w('BookingClashService: lookup failed', data: {'error': e.toString()});
       Log.e('BookingClashService: lookup error', error: e, stackTrace: st);
+      showRateLimitSnackBar(e);
       return null;
     }
   }
@@ -274,6 +276,7 @@ class BookingClashService {
     } catch (e, st) {
       Log.w('BookingClashService: lookup failed', data: {'error': e.toString()});
       Log.e('BookingClashService: lookup error', error: e, stackTrace: st);
+      showRateLimitSnackBar(e);
       return null;
     }
   }

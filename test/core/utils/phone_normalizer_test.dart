@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:we_decor_enquiries/core/services/firestore_service.dart';
 import 'package:we_decor_enquiries/core/utils/phone_normalizer.dart';
@@ -20,8 +23,23 @@ void main() {
       expect(normalizePhone('2345 678'), '2345678');
     });
 
-    test('long international numbers keep the last 10 digits', () {
-      expect(normalizePhone('+971 50 123 4567'), '1501234567');
+    test('international numbers typed with + / 00 keep their country code', () {
+      expect(normalizePhone('+971 50 123 4567'), '971501234567');
+      expect(normalizePhone('0044 7911 123456'), '447911123456');
+      expect(normalizePhone('+65 9123 4567'), '6591234567');
+      expect(normalizePhone('+1 (555) 123-4567'), '15551234567');
+    });
+
+    test('long numbers without + / 00 keep the last 10 digits (legacy)', () {
+      expect(normalizePhone('971501234567'), '1501234567');
+    });
+
+    test('shared fixture (same file as the functions test suite)', () {
+      final cases =
+          jsonDecode(File('test/fixtures/phone_normalize_cases.json').readAsStringSync()) as List;
+      for (final c in cases.cast<Map<String, dynamic>>()) {
+        expect(normalizePhone(c['input'] as String?), c['expected'], reason: '${c['note']}');
+      }
     });
 
     test('null, empty and digit-free input give an empty string', () {

@@ -4,6 +4,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/logging/logger.dart';
+import '../../../core/utils/callable_errors.dart';
 import '../domain/enquiry_location.dart';
 
 /// One area or venue suggestion from the `placesAutocomplete` callable.
@@ -151,6 +152,7 @@ class PlacesService {
     } catch (e, st) {
       Log.w('PlacesService: autocomplete failed', data: {'error': e.toString()});
       Log.e('PlacesService: autocomplete error', error: e, stackTrace: st);
+      showRateLimitSnackBar(e);
       return const [];
     }
   }
@@ -181,6 +183,7 @@ class PlacesService {
     } catch (e, st) {
       Log.w('PlacesService: details failed', data: {'error': e.toString()});
       Log.e('PlacesService: details error', error: e, stackTrace: st);
+      showRateLimitSnackBar(e);
       return null;
     }
   }

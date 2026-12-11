@@ -1,21 +1,39 @@
 import { logger } from "firebase-functions/v2";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getFirestore } from "firebase-admin/firestore";
+import { enforceRateLimit, RATE_LIMITS } from "./rateLimit";
 import { canonicalStatus, CanonicalStatus, statusLabel } from "./statusVocabulary";
 import { requireActiveCaller } from "./auth";
 
 /**
- * Customer identity = normalized phone. MUST match
- * `normalizePhone` in lib/core/utils/phone_normalizer.dart and the
- * 2026_10_backfill_phone_normalized migration:
+ * Customer identity = normalized phone. MUST match `normalizePhone` in
+ * lib/core/utils/phone_normalizer.dart (shared cases:
+ * test/fixtures/phone_normalize_cases.json):
  *   1. keep digits only;
- *   2. if more than 10 digits remain, keep the last 10
- *      (drops +91 / 0091 / leading 0 on Indian mobiles).
+ *   2. strip a leading `00`;
+ *   3. 12 digits starting `91` → last 10 (Indian, +91);
+ *      13 digits starting `910` → last 10 (+91 with trunk 0);
+ *   4. typed with `+` / `00` and digits do NOT start with `91` → keep all
+ *      digits even when there are exactly 10 (`+65 9123 4567` → `6591234567`);
+ *   5. 11 digits starting `0` → last 10 (Indian trunk 0);
+ *   6. exactly 10 digits → kept (Indian mobile / bare local);
+ *   7. typed with `+` or `00` → all digits, country code included
+ *      (`+44 7911 123456` → `447911123456`);
+ *   8. otherwise more than 10 digits → last 10 (legacy).
  * Shorter numbers (landlines) are kept as-is.
  */
 export function normalizePhone(raw: unknown): string {
   if (typeof raw !== "string") return "";
-  const digits = raw.replace(/\D/g, "");
+  let digits = raw.replace(/\D/g, "");
+  const international = raw.trim().startsWith("+") || digits.startsWith("00");
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (digits.length === 12 && digits.startsWith("91")) return digits.slice(-10);
+  if (digits.length === 13 && digits.startsWith("910")) return digits.slice(-10);
+  // Foreign + / 00: keep full digit string before the bare-10 Indian path.
+  if (international && !digits.startsWith("91")) return digits;
+  if (digits.length === 11 && digits.startsWith("0")) return digits.slice(-10);
+  if (digits.length === 10) return digits;
+  if (international) return digits;
   return digits.length > 10 ? digits.slice(-10) : digits;
 }
 
@@ -206,5 +224,11 @@ export const lookupCustomer = onCall<LookupCustomerRequest, Promise<LookupCustom
     region: "asia-south1",
     enforceAppCheck: false,
   },
-  async (request) => handleLookupCustomer(getFirestore(), request.auth?.uid, request.data),
+  async (request) => {
+    const db = getFirestore();
+    if (request.auth?.uid) {
+      await enforceRateLimit(db, request.auth.uid, "lookupCustomer", RATE_LIMITS.lookupCustomer);
+    }
+    return handleLookupCustomer(db, request.auth?.uid, request.data);
+  },
 );

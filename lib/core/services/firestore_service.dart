@@ -87,7 +87,7 @@ class FirestoreService {
   CollectionReference<Map<String, dynamic>> get enquiriesCollection =>
       _enquiriesCollection as CollectionReference<Map<String, dynamic>>;
 
-  /// Customer identity key (last 10 digits) — see [normalizePhone].
+  /// Customer identity key (Indian: last 10 digits; foreign: with country code) — see [normalizePhone].
   static String _normalizePhone(String? phone) => normalizePhone(phone);
 
   static String _makeTextIndex({
@@ -291,6 +291,10 @@ class FirestoreService {
     List<EventFunction>? functions,
     String? enquiryId,
     Map<String, dynamic>? extraFinancialFields,
+
+    /// When true, stamps first/last contact and writes a `contacts` entry (type call).
+    /// Status stays New — does not promote. Used for "Already spoke to the customer".
+    bool alreadySpokeToCustomer = false,
   }) async {
     final placeId = locationPlaceId?.trim() ?? '';
     // Multi-function booking (or one function with a time / notes): write the
@@ -339,8 +343,9 @@ class FirestoreService {
         'paymentStatusValue': paymentStatus,
         if (paymentStatusLabel != null) 'paymentStatusLabel': paymentStatusLabel,
       },
-      'totalCost': totalCost,
-      'advancePaid': advancePaid,
+      // Omit null money so staff creates never touch the financial summary.
+      if (totalCost != null) 'totalCost': totalCost,
+      if (advancePaid != null) 'advancePaid': advancePaid,
       'assignedTo': assignedTo,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
@@ -361,9 +366,19 @@ class FirestoreService {
       ),
       ...functionFields,
       if (extraFinancialFields != null) ...extraFinancialFields,
+      if (alreadySpokeToCustomer) ...{
+        'firstContactAt': FieldValue.serverTimestamp(),
+        'lastContactAt': FieldValue.serverTimestamp(),
+        'contactCount': 1,
+        'firstContactEstimated': false,
+      },
     };
 
-    return _createWithFinancials(enquiryData, enquiryId: enquiryId);
+    return _createWithFinancials(
+      enquiryData,
+      enquiryId: enquiryId,
+      initialContactByUid: alreadySpokeToCustomer ? createdBy : null,
+    );
   }
 
   /// Generates a new Firestore document ID under `enquiries`.
@@ -371,7 +386,14 @@ class FirestoreService {
 
   /// Writes a new enquiry (without money) and its admin-only financial summary in
   /// one batch. See [EnquiryFinancials].
-  Future<String> _createWithFinancials(Map<String, dynamic> data, {String? enquiryId}) async {
+  ///
+  /// When [initialContactByUid] is set, also appends a `contacts/{id}` entry
+  /// `{type: call, at, by}` matching [ContactLogService] (status stays New).
+  Future<String> _createWithFinancials(
+    Map<String, dynamic> data, {
+    String? enquiryId,
+    String? initialContactByUid,
+  }) async {
     final parts = EnquiryFinancials.split(data);
     final docRef = enquiryId != null
         ? _enquiriesCollection.doc(enquiryId)
@@ -382,6 +404,13 @@ class FirestoreService {
         EnquiryFinancials.ref(firestore, docRef.id),
         EnquiryFinancials.summaryWrite(parts.money),
       );
+    }
+    if (initialContactByUid != null && initialContactByUid.isNotEmpty) {
+      batch.set(docRef.collection('contacts').doc(), {
+        'type': 'call',
+        'at': FieldValue.serverTimestamp(),
+        'by': initialContactByUid,
+      });
     }
     await batch.commit();
     return docRef.id;
@@ -856,6 +885,8 @@ class FirestoreService {
 
   /// Restores a soft-deleted enquiry from `enquiries_trash/{enquiryId}` in one
   /// atomic batch. Refuses if `enquiries/{enquiryId}` already exists.
+  /// Stamps `restoredAt`: the onEnquiryRestoredUnskipReminders function uses it
+  /// to put the enquiry's upcoming yearly wishes back to pending.
   Future<void> restoreEnquiry(String enquiryId) async {
     final trashRef = _enquiriesTrashCollection.doc(enquiryId);
     final enquiryRef = _enquiriesCollection.doc(enquiryId);
@@ -876,7 +907,8 @@ class FirestoreService {
         ? Map<String, dynamic>.from(rawFinancial)
         : (split.money.isNotEmpty ? EnquiryFinancials.summaryWrite(split.money) : null);
 
-    final batch = firestore.batch()..set(enquiryRef, split.parent);
+    final batch = firestore.batch()
+      ..set(enquiryRef, {...split.parent, 'restoredAt': FieldValue.serverTimestamp()});
     if (financialToWrite != null) {
       batch.set(EnquiryFinancials.ref(firestore, enquiryId), financialToWrite);
     }

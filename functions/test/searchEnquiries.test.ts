@@ -17,6 +17,12 @@ describe("planSearch (pure)", () => {
     assert.deepEqual(planSearch("+91 98765"), { mode: "phone", prefix: "98765" });
     assert.deepEqual(planSearch("09876"), { mode: "phone", prefix: "9876" });
     assert.deepEqual(planSearch("+91 98765 43210"), { mode: "phone", prefix: "9876543210" });
+    assert.deepEqual(planSearch("0091 98765"), { mode: "phone", prefix: "98765" });
+  });
+
+  it("foreign numbers search with their country code (same key as phoneNormalized)", () => {
+    assert.deepEqual(planSearch("+44 7911 123456"), { mode: "phone", prefix: "447911123456" });
+    assert.deepEqual(planSearch("+971 50"), { mode: "phone", prefix: "97150" });
   });
 
   it("letters → lowercase name prefix", () => {

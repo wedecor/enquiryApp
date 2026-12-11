@@ -37,6 +37,7 @@ service cloud.firestore {
         'customerName',
         'customerPhone',
         'customerEmail',
+        'whatsappNumber',
         'eventLocation',
         'locationPlaceId',
         'locationAddress',
@@ -62,6 +63,7 @@ service cloud.firestore {
         'priorityValue',
         'priorityLabel',
         'images',
+        'imagePaths',
         'statusValue',
         'statusLabel',
         'statusUpdatedAt',
@@ -103,6 +105,61 @@ service cloud.firestore {
       ];
     }
 
+    // Reference images as Storage paths (new uploads; legacy docs keep download URLs
+    // in `images`). Each entry must be enquiries/{this id}/images/{file}, at most
+    // 30 entries of ≤ 300 characters. Rules have no loops, hence one regex per slot,
+    // kept this small because of the 1000-expressions-per-request limit (the length
+    // cap is folded into the regex). Enquiry ids are [A-Za-z0-9_-] (auto ids,
+    // web_{externalId}), so the id is safe inside the regex. A non-string entry
+    // makes matches() error, which denies the write.
+    // Mirrors kMaxImagePaths / kMaxImagePathLength in enquiry_images.dart.
+    function isValidImagePathList(p, id) {
+      let n = p.size();
+      let re = 'enquiries/' + id + '/images/[^/]{1,' + string(300 - 18 - id.size()) + '}';
+      return id.matches('[A-Za-z0-9_-]{1,200}')
+        && n <= 30
+        && (n <= 0 || p[0].matches(re))
+        && (n <= 1 || p[1].matches(re))
+        && (n <= 2 || p[2].matches(re))
+        && (n <= 3 || p[3].matches(re))
+        && (n <= 4 || p[4].matches(re))
+        && (n <= 5 || p[5].matches(re))
+        && (n <= 6 || p[6].matches(re))
+        && (n <= 7 || p[7].matches(re))
+        && (n <= 8 || p[8].matches(re))
+        && (n <= 9 || p[9].matches(re))
+        && (n <= 10 || p[10].matches(re))
+        && (n <= 11 || p[11].matches(re))
+        && (n <= 12 || p[12].matches(re))
+        && (n <= 13 || p[13].matches(re))
+        && (n <= 14 || p[14].matches(re))
+        && (n <= 15 || p[15].matches(re))
+        && (n <= 16 || p[16].matches(re))
+        && (n <= 17 || p[17].matches(re))
+        && (n <= 18 || p[18].matches(re))
+        && (n <= 19 || p[19].matches(re))
+        && (n <= 20 || p[20].matches(re))
+        && (n <= 21 || p[21].matches(re))
+        && (n <= 22 || p[22].matches(re))
+        && (n <= 23 || p[23].matches(re))
+        && (n <= 24 || p[24].matches(re))
+        && (n <= 25 || p[25].matches(re))
+        && (n <= 26 || p[26].matches(re))
+        && (n <= 27 || p[27].matches(re))
+        && (n <= 28 || p[28].matches(re))
+        && (n <= 29 || p[29].matches(re));
+    }
+
+    // Validated whenever a write sets or changes imagePaths (create or update).
+    function isValidImagePaths(id) {
+      let d = request.resource.data;
+      let touched = resource == null
+        ? d.keys().hasAny(['imagePaths'])
+        : d.diff(resource.data).affectedKeys().hasAny(['imagePaths']);
+      return !touched || !('imagePaths' in d)
+        || (d.imagePaths is list && isValidImagePathList(d.imagePaths, id));
+    }
+
     function isModifyingOnlyStaffEditableFields() {
       let modifiedFields = request.resource.data.diff(resource.data).affectedKeys();
       return modifiedFields.hasOnly(staffEditableFields());
@@ -120,6 +177,40 @@ service cloud.firestore {
       let diff = request.resource.data.diff(resource.data);
       return !diff.addedKeys().hasAny(enquiryMoneyFields())
         && !diff.changedKeys().hasAny(enquiryMoneyFields());
+    }
+
+    // Fields a staff member may set when creating a self-assigned New enquiry
+    // (admin create form minus money / quote / assignee of others).
+    function staffCreateFields() {
+      return [
+        'customerName', 'customerPhone', 'customerEmail', 'whatsappNumber',
+        'eventLocation', 'locationPlaceId', 'locationAddress', 'locationLat',
+        'locationLng', 'locationArea', 'locationCity',
+        'eventType', 'eventTypeValue', 'eventTypeLabel', 'eventDate',
+        'functions', 'functionCount', 'eventStartDate',
+        'notes', 'description', 'guestCount', 'budgetRange',
+        'source', 'sourceValue', 'sourceLabel',
+        'priority', 'priorityValue', 'priorityLabel',
+        'images', 'imagePaths',
+        'statusValue', 'statusLabel',
+        'assignedTo', 'assigneeName',
+        'createdBy', 'createdAt', 'updatedAt', 'updatedBy',
+        'customerNameLower', 'phoneNormalized', 'textIndex',
+        'occasionPerson', 'occasionReminders',
+        // Optional "Already spoke to the customer" stamp (status stays New).
+        'firstContactAt', 'lastContactAt', 'contactCount', 'firstContactEstimated'
+      ];
+    }
+
+    function isValidStaffCreate() {
+      let d = request.resource.data;
+      return d.assignedTo == request.auth.uid
+        && d.createdBy == request.auth.uid
+        && d.statusValue == 'new'
+        && d.createdAt == request.time
+        && d.updatedAt == request.time
+        && !d.keys().hasAny(enquiryMoneyFields())
+        && d.keys().hasOnly(staffCreateFields());
     }
 
     // Stage / lost bookkeeping written by EnquiryRepository.updateStatus and the edit
@@ -356,8 +447,11 @@ service cloud.firestore {
       allow read: if isAdmin()
         || (isStaff() && resource.data.assignedTo == request.auth.uid);
       
-      // Create: Admin only, and never with money on the parent (see financial/summary).
-      allow create: if isAdmin() && !request.resource.data.keys().hasAny(enquiryMoneyFields());
+      // Create: admins (no parent money); staff only self-assigned New (no money).
+      allow create: if isValidImagePaths(id) && (
+        (isAdmin() && !request.resource.data.keys().hasAny(enquiryMoneyFields()))
+        || (isStaff() && isValidStaffCreate())
+      );
       
       // Delete: Admin only (staff cannot delete enquiries)
       allow delete: if isAdmin();
@@ -368,6 +462,7 @@ service cloud.firestore {
       // reviewReceived* / reviewAsked* validated (isValidReviewReceivedChange /
       // isValidReviewAskedChange).
       allow update: if hasLocationIfApproving() && isValidFollowUpChange()
+        && isValidImagePaths(id)
         && isValidReviewReceivedChange()
         && isValidReviewAskedChange()
         && isNotWritingParentMoney() && (isAdmin()
@@ -460,7 +555,7 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['type', 'at', 'by'])
           && request.resource.data.by == request.auth.uid
           && request.resource.data.at == request.time
-          && request.resource.data.type in ['call', 'whatsapp', 'reminder', 'review_request', 'reengagement'];
+          && request.resource.data.type in ['call', 'whatsapp', 'reminder', 'review_request', 'reengagement', 'manual'];
         allow update, delete: if false;
       }
 
@@ -597,6 +692,12 @@ service cloud.firestore {
     match /enquiries_trash/{id} {
       allow read, create, delete: if isAdmin();
       allow update: if false;
+    }
+
+    // Callable rate-limit counters (functions/src/rateLimit.ts). Server-only;
+    // a TTL policy on rate_limits.expireAt removes old windows.
+    match /rate_limits/{id} {
+      allow read, write: if false;
     }
   }
 }

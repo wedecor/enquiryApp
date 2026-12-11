@@ -1,21 +1,8 @@
-import { initializeApp, cert } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
-import { getFirestore, Timestamp } from 'firebase-admin/firestore';
-import fs from 'node:fs';
-import path from 'node:path';
+import { Timestamp } from 'firebase-admin/firestore';
+import { adminAuth, adminDb } from '../lib/adminApp.mjs';
 
-const KEY_FILE = process.env.GOOGLE_APPLICATION_CREDENTIALS || './serviceAccountKey.json';
-const keyPath = path.isAbsolute(KEY_FILE) ? KEY_FILE : path.resolve(process.cwd(), KEY_FILE);
-if (!fs.existsSync(keyPath)) {
-  console.error(`Missing service account key at: ${keyPath}
-- Firebase Console → Project settings → Service accounts → "Generate new private key"
-- Save as ./serviceAccountKey.json (gitignored) OR set GOOGLE_APPLICATION_CREDENTIALS to its absolute path.`);
-  process.exit(1);
-}
-
-initializeApp({ credential: cert(keyPath) });
-const auth = getAuth();
-const db = getFirestore();
+const auth = adminAuth();
+const db = adminDb();
 
 // --- Admin bootstrap (change password after first login) ---
 const ADMIN_EMAIL = 'admin@wedecorevents.com';

@@ -17,14 +17,14 @@
  * occasionPerson / occasionReminders and updatedAt are never touched.
  *
  * Usage:
- *   export GOOGLE_APPLICATION_CREDENTIALS="$PWD/serviceAccountKey.json"
+ *   Credentials: gcloud ADC or GOOGLE_APPLICATION_CREDENTIALS (see scripts/lib/adminApp.ts)
  *   npx tsx scripts/migrations/2026_10_backfill_occasions.ts           # dry-run (default)
  *   npx tsx scripts/migrations/2026_10_backfill_occasions.ts --apply
  */
 
 import "dotenv/config";
 import { createRequire } from "node:module";
-import { db } from "../../src/lib/firebaseAdmin.js";
+import { adminDb as db } from "../lib/adminApp.js";
 import { Timestamp, type DocumentData, type DocumentReference } from "firebase-admin/firestore";
 
 // functions/ is CommonJS; load it through require so tsx resolves every export.

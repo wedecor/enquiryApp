@@ -12,13 +12,13 @@
  * format such as "919876543210"), so re-running is a no-op. `updatedAt` is not touched.
  *
  * Usage:
- *   export GOOGLE_APPLICATION_CREDENTIALS="$PWD/serviceAccountKey.json"
+ *   Credentials: gcloud ADC or GOOGLE_APPLICATION_CREDENTIALS (see scripts/lib/adminApp.ts)
  *   npx tsx scripts/migrations/2026_10_backfill_phone_normalized.ts           # dry-run (default)
  *   npx tsx scripts/migrations/2026_10_backfill_phone_normalized.ts --apply
  */
 
 import "dotenv/config";
-import { db } from "../../src/lib/firebaseAdmin.js";
+import { adminDb as db } from "../lib/adminApp.js";
 import { type DocumentReference } from "firebase-admin/firestore";
 
 const firestore = db();
