@@ -10,7 +10,8 @@ enum DropdownGroup {
   eventTypes,
   priorities,
   paymentStatuses,
-  sources;
+  sources,
+  expenseCategories;
 
   /// Display name for the dropdown group
   String get displayName {
@@ -25,6 +26,8 @@ enum DropdownGroup {
         return 'Payment Statuses';
       case DropdownGroup.sources:
         return 'Lead Sources';
+      case DropdownGroup.expenseCategories:
+        return 'Expense Categories';
     }
   }
 
@@ -49,6 +52,8 @@ enum DropdownGroup {
         return 'payment_statuses';
       case DropdownGroup.sources:
         return 'sources';
+      case DropdownGroup.expenseCategories:
+        return 'expenseCategories';
     }
   }
 
@@ -65,6 +70,9 @@ enum DropdownGroup {
         return const ['paymentStatusValue', 'paymentStatus'];
       case DropdownGroup.sources:
         return const ['sourceValue', 'source'];
+      case DropdownGroup.expenseCategories:
+        // Stored on expenses docs, not enquiry parent — no bulk replace.
+        return const [];
     }
   }
 
@@ -81,6 +89,8 @@ enum DropdownGroup {
         return 'paymentStatusLabel';
       case DropdownGroup.sources:
         return 'sourceLabel';
+      case DropdownGroup.expenseCategories:
+        return null;
     }
   }
 }

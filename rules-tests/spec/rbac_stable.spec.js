@@ -3054,6 +3054,100 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
       );
     });
   });
+
+  describe('✅ Event expenses (admin only)', () => {
+    const FV = () => require('firebase/compat/app').default.firestore.FieldValue;
+
+    const expenseDoc = (uid, overrides = {}) => ({
+      amount: 500,
+      category: 'flowers',
+      date: new Date('2026-12-01'),
+      mode: 'cash',
+      createdAt: FV().serverTimestamp(),
+      createdBy: uid,
+      updatedAt: FV().serverTimestamp(),
+      updatedBy: uid,
+      ...overrides,
+    });
+
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context.firestore().collection('enquiries').doc('exp-book').set({
+          customerName: 'Exp',
+          statusValue: 'approved',
+          assignedTo: STAFF_UID,
+          eventDate: new Date('2026-12-20'),
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          createdBy: ADMIN_UID,
+        });
+      });
+    });
+
+    test('✅ Admin create/read expense; staff denied', async () => {
+      const adminDb = testEnv.authenticatedContext(ADMIN_UID, { role: 'admin' }).firestore();
+      const col = adminDb.collection('enquiries').doc('exp-book').collection('expenses');
+      await assertSucceeds(col.doc('e1').set(expenseDoc(ADMIN_UID)));
+      await assertSucceeds(col.doc('e1').get());
+
+      const staffDb = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
+      await assertFails(staffDb.collection('enquiries').doc('exp-book').collection('expenses').get());
+      await assertFails(
+        staffDb
+          .collection('enquiries')
+          .doc('exp-book')
+          .collection('expenses')
+          .doc('e2')
+          .set(expenseDoc(STAFF_UID))
+      );
+    });
+
+    test('❌ Client cannot write expense aggregates on financial/summary', async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context
+          .firestore()
+          .collection('enquiries')
+          .doc('exp-book')
+          .collection('financial')
+          .doc('summary')
+          .set({ totalCost: 10000, updatedAt: new Date() });
+      });
+      const adminDb = testEnv.authenticatedContext(ADMIN_UID, { role: 'admin' }).firestore();
+      const sum = adminDb.collection('enquiries').doc('exp-book').collection('financial').doc('summary');
+      await assertFails(sum.update({ expenseTotal: 999, updatedAt: FV().serverTimestamp() }));
+      await assertSucceeds(
+        sum.update({ expensesNotNeeded: true, updatedAt: FV().serverTimestamp() })
+      );
+    });
+
+    test('✅ Admin expense with billPath storage path', async () => {
+      const adminDb = testEnv.authenticatedContext(ADMIN_UID, { role: 'admin' }).firestore();
+      await assertSucceeds(
+        adminDb
+          .collection('enquiries')
+          .doc('exp-book')
+          .collection('expenses')
+          .doc('bill1')
+          .set(
+            expenseDoc(ADMIN_UID, {
+              billPath: 'enquiries/exp-book/expenses/photo.jpg',
+            })
+          )
+      );
+      await assertFails(
+        adminDb
+          .collection('enquiries')
+          .doc('exp-book')
+          .collection('expenses')
+          .doc('bill2')
+          .set(
+            expenseDoc(ADMIN_UID, {
+              billPath: 'https://example.com/photo.jpg',
+            })
+          )
+      );
+    });
+  });
 });
 
 // Add test completion logging

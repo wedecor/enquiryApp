@@ -13,6 +13,7 @@ import '../../domain/enquiry_images.dart';
 import '../../domain/enquiry_lifecycle.dart';
 import '../../domain/enquiry_location.dart';
 import '../../domain/event_functions.dart';
+import '../../domain/expense.dart';
 import 'checklist_section.dart';
 import 'customer_info_section.dart';
 import 'customer_other_events_section.dart';
@@ -24,6 +25,7 @@ import 'enquiry_images_section.dart';
 import 'event_day_section.dart';
 import 'event_details_section.dart';
 import 'event_functions_section.dart';
+import 'expenses_section.dart';
 import 'payment_section.dart';
 import 'quotation_section.dart';
 import 'review_received_card.dart';
@@ -114,6 +116,13 @@ class EnquiryDetailsBody extends StatelessWidget {
           customerPhone: enquiryData['customerPhone'] as String?,
           eventLabel: labels.eventTypeLabel,
         ),
+      if (userRole == UserRole.admin &&
+          shouldShowExpensesSection(
+            statusValue: enquiryData['statusValue'] as String?,
+            hasExpenses: ((enquiryData['expenseCount'] as num?)?.toInt() ?? 0) > 0,
+            everApproved: enquiryData['approvedAt'] != null,
+          ))
+        ExpensesSection(enquiryId: enquiryId, enquiryData: enquiryData),
       if (userRole == UserRole.admin)
         PaymentSection(
           totalCost: enquiryData['totalCost'],

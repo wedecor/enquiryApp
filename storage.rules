@@ -64,5 +64,20 @@ service firebase.storage {
       allow create, update: if canAccessEnquiry(enquiryId) && isValidImageWrite();
       allow delete: if isAdmin();
     }
+
+    // Expense bill photos — admin only; ≤ 5 MB; images only.
+    function isValidExpenseBillWrite() {
+      return request.resource.size < 5 * 1024 * 1024
+        && (
+          !('contentType' in request.resource)
+          || request.resource.contentType.matches('image/.*')
+        );
+    }
+
+    match /enquiries/{enquiryId}/expenses/{fileName} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && isValidExpenseBillWrite();
+      allow delete: if isAdmin();
+    }
   }
 }

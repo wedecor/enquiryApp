@@ -577,8 +577,60 @@ service cloud.firestore {
       }
 
       // Booking money (EnquiryFinancials): admins only. Staff can neither read nor write.
+      // Expense aggregates are server-only (Admin SDK); clients may set expensesNotNeeded.
+      function isNotWritingExpenseAggregates() {
+        return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'expenseTotal', 'expenseCount', 'expenseByCategory', 'profit', 'expensesUpdatedAt'
+        ]);
+      }
+
+      function createHasNoExpenseAggregates() {
+        return !request.resource.data.keys().hasAny([
+          'expenseTotal', 'expenseCount', 'expenseByCategory', 'profit', 'expensesUpdatedAt'
+        ]);
+      }
+
       match /financial/{docId} {
-        allow read, write: if isAdmin();
+        allow read: if isAdmin();
+        allow create: if isAdmin() && createHasNoExpenseAggregates();
+        allow update: if isAdmin() && isNotWritingExpenseAggregates();
+        allow delete: if isAdmin();
+      }
+
+      // Event expenses (Part 3) — admin only; billPath is a Storage path, not a URL.
+      function isValidExpense() {
+        let d = request.resource.data;
+        return d.keys().hasOnly([
+            'amount', 'category', 'paidTo', 'date', 'mode', 'note', 'billPath',
+            'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+          ])
+          && d.amount is number && d.amount > 0 && d.amount <= 1000000
+          && d.category is string && d.category.size() > 0 && d.category.size() <= 60
+          && d.mode in ['cash', 'upi', 'bank', 'card', 'other']
+          && d.date is timestamp
+          && d.updatedBy == request.auth.uid
+          && d.updatedAt == request.time
+          && (!('paidTo' in d) || d.paidTo == null || (d.paidTo is string && d.paidTo.size() <= 80))
+          && (!('note' in d) || d.note == null || (d.note is string && d.note.size() <= 300))
+          && (!('billPath' in d) || d.billPath == null || (
+            d.billPath is string
+            && d.billPath.size() > 0
+            && d.billPath.size() <= 300
+            && d.billPath.matches('enquiries/' + id + '/expenses/[^/]+')
+          ));
+      }
+
+      match /expenses/{expenseId} {
+        allow read: if isAdmin();
+        allow create: if isAdmin()
+          && isValidExpense()
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update: if isAdmin()
+          && isValidExpense()
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isAdmin();
       }
 
       // EventOS sync bookkeeping (M5-01). Admin SDK only — clients must never

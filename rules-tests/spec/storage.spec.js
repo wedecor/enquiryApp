@@ -75,4 +75,15 @@ describe('Storage rules — enquiry files', () => {
     await assertSucceeds(ref(ADMIN, 'enquiries/e1/images/a.png').getMetadata());
     await assertSucceeds(ref(ADMIN, 'enquiries/e1/images/a.png').delete());
   });
+
+  test('✅ Expense bill photos: admin only', async () => {
+    await assertSucceeds(
+      ref(ADMIN, 'enquiries/e1/expenses/bill.png').put(image(), { contentType: 'image/png' })
+    );
+    await assertSucceeds(ref(ADMIN, 'enquiries/e1/expenses/bill.png').getMetadata());
+    await assertFails(
+      ref(ASSIGNEE, 'enquiries/e1/expenses/staff.png').put(image(), { contentType: 'image/png' })
+    );
+    await assertFails(ref(ASSIGNEE, 'enquiries/e1/expenses/bill.png').getMetadata());
+  });
 });

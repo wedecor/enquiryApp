@@ -17,6 +17,8 @@ IconData dropdownGroupIcon(DropdownGroup group) {
       return Icons.payments_outlined;
     case DropdownGroup.sources:
       return Icons.campaign_outlined;
+    case DropdownGroup.expenseCategories:
+      return Icons.receipt_long_outlined;
   }
 }
 

@@ -16,12 +16,42 @@ void main() {
   group('ChecklistProgress', () {
     test('prefill progress and return-check badge counts', () {
       final items = [
-        ChecklistItem(id: '1', name: 'A', qty: 1, status: ChecklistItemStatus.todo, order: 0),
-        ChecklistItem(id: '2', name: 'B', qty: 1, status: ChecklistItemStatus.packed, order: 1),
-        ChecklistItem(id: '3', name: 'C', qty: 1, status: ChecklistItemStatus.setup, order: 2),
-        ChecklistItem(id: '4', name: 'D', qty: 1, status: ChecklistItemStatus.returned, order: 3),
-        ChecklistItem(id: '5', name: 'E', qty: 1, status: ChecklistItemStatus.skipped, order: 4),
-        ChecklistItem(id: '6', name: 'F', qty: 1, status: ChecklistItemStatus.loaded, order: 5),
+        const ChecklistItem(id: '1', name: 'A', qty: 1, status: ChecklistItemStatus.todo, order: 0),
+        const ChecklistItem(
+          id: '2',
+          name: 'B',
+          qty: 1,
+          status: ChecklistItemStatus.packed,
+          order: 1,
+        ),
+        const ChecklistItem(
+          id: '3',
+          name: 'C',
+          qty: 1,
+          status: ChecklistItemStatus.setup,
+          order: 2,
+        ),
+        const ChecklistItem(
+          id: '4',
+          name: 'D',
+          qty: 1,
+          status: ChecklistItemStatus.returned,
+          order: 3,
+        ),
+        const ChecklistItem(
+          id: '5',
+          name: 'E',
+          qty: 1,
+          status: ChecklistItemStatus.skipped,
+          order: 4,
+        ),
+        const ChecklistItem(
+          id: '6',
+          name: 'F',
+          qty: 1,
+          status: ChecklistItemStatus.loaded,
+          order: 5,
+        ),
       ];
       final before = ChecklistProgress.fromItems(items, eventDayPassed: false);
       expect(before.total, 6);

@@ -72,7 +72,7 @@ TabBar buildAnalyticsTabBar({required BuildContext context, required TabControll
 
   return TabBar(
     controller: controller,
-    // Eight tabs: scroll sideways on phones instead of squeezing labels.
+    // Nine tabs: scroll sideways on phones instead of squeezing labels.
     isScrollable: true,
     tabAlignment: TabAlignment.start,
     dividerColor: Colors.transparent,
@@ -93,6 +93,7 @@ TabBar buildAnalyticsTabBar({required BuildContext context, required TabControll
       tab('Pipeline'),
       tab('Team'),
       tab('Money'),
+      tab('Profit'),
       tab('Trends'),
       tab('Timing'),
       tab('Breakdown'),

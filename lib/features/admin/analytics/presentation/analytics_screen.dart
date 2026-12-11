@@ -20,6 +20,7 @@ import 'widgets/analytics_kpi_grid.dart';
 import 'widgets/analytics_state_views.dart';
 import 'widgets/analytics_tab_bar_delegate.dart';
 import 'widgets/analytics_tabs.dart';
+import 'widgets/profit_sections.dart';
 import 'widgets/timing_sections.dart';
 
 /// Analytics screen with admin-only access.
@@ -42,7 +43,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 8, vsync: this);
+    _tabController = TabController(length: 9, vsync: this);
   }
 
   @override
@@ -112,6 +113,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
             const AnalyticsPipelineTab(),
             const AnalyticsTeamTab(),
             const AnalyticsMoneyTab(),
+            AnalyticsProfitTab(onRetry: _refreshData),
             AnalyticsTrendsTab(onRetry: _refreshData),
             const AnalyticsTimingTab(),
             AnalyticsBreakdownTab(onRetry: _refreshData),
