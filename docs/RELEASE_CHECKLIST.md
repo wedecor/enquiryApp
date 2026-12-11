@@ -190,7 +190,10 @@ aapt dump badging build/app/outputs/flutter-apk/app-release.apk | grep -i activi
 
 ## Backups
 
-Daily Firestore backups (7-day retention). Run once per project (idempotent):
+### Managed daily schedule (scripted)
+
+`scripts/setup_firestore_backup.sh` creates a **managed** Firestore backup schedule
+(`--recurrence=daily --retention=7d`). It does **not** define a GCS bucket name.
 
 ```bash
 bash scripts/setup_firestore_backup.sh          # uses .firebaserc default or wedecorenquries
@@ -204,7 +207,7 @@ gcloud firestore backups schedules list --database='(default)'
 gcloud firestore backups list --database='(default)'
 ```
 
-Restore from a backup (creates a **new** database; does not overwrite `(default)` in place):
+Restore from a managed backup (creates a **new** database; does not overwrite `(default)` in place):
 
 ```bash
 gcloud firestore databases restore \
@@ -212,7 +215,18 @@ gcloud firestore databases restore \
   --destination-database=restored-YYYYMMDD
 ```
 
-Then export/import or point a staging app at `restored-YYYYMMDD` as needed. Confirm the backup id from `gcloud firestore backups list` before restoring.
+### One-off manual GCS export (before write-mode migrations)
+
+Because the schedule script has no GCS bucket, supply a bucket you control via
+`$FIRESTORE_EXPORT_BUCKET` (do not invent a name in docs or scripts):
+
+```bash
+# Manual — set the bucket yourself (must already exist and allow firestore export).
+: "${FIRESTORE_EXPORT_BUCKET:?Set FIRESTORE_EXPORT_BUCKET to your GCS bucket name}"
+gcloud firestore export "gs://${FIRESTORE_EXPORT_BUCKET}/manual-$(date +%Y-%m-%d)"
+```
+
+Pass that same `gs://…` path to migrations as `--confirm-backup=…` when applying.
 
 ## Emergency Procedures
 

@@ -13,8 +13,10 @@
  *
  * Usage:
  *   npx tsx scripts/migrations/2026_12_image_urls_to_paths.ts
- *   npx tsx scripts/migrations/2026_12_image_urls_to_paths.ts --apply
- *   npx tsx scripts/migrations/2026_12_image_urls_to_paths.ts --apply --revoke-tokens
+ *   npx tsx scripts/migrations/2026_12_image_urls_to_paths.ts --apply \
+ *     --confirm-backup=gs://<bucket>/manual-YYYY-MM-DD
+ *   npx tsx scripts/migrations/2026_12_image_urls_to_paths.ts --apply \
+ *     --confirm-backup=gs://<bucket>/manual-YYYY-MM-DD --revoke-tokens
  */
 
 import "dotenv/config";
@@ -22,6 +24,10 @@ import { randomUUID } from "node:crypto";
 import { getStorage } from "firebase-admin/storage";
 import { FieldValue, type DocumentData } from "firebase-admin/firestore";
 import { adminApp, adminDb } from "../lib/adminApp.js";
+import {
+  printDryRunSummary,
+  requireBackupConfirmation,
+} from "./lib/migrationSafety.js";
 
 const apply = process.argv.includes("--apply");
 const revokeTokens = process.argv.includes("--revoke-tokens");
@@ -45,20 +51,29 @@ function storagePathFromDownloadUrl(url: string): string | null {
   }
 }
 
-type Plan = { id: string; addPaths: string[]; revokePaths: string[] };
+type Plan = { id: string; addPaths: string[]; revokePaths: string[]; fromUrls: string[] };
 
 function planEnquiry(id: string, data: DocumentData): Plan | null {
   const existing = new Set(strings(data.imagePaths));
   const addPaths: string[] = [];
   const revokePaths: string[] = [];
+  const fromUrls: string[] = [];
   for (const url of strings(data.images)) {
     const path = storagePathFromDownloadUrl(url);
     if (!path) continue;
+    fromUrls.push(url);
     if (!revokePaths.includes(path)) revokePaths.push(path);
     if (!existing.has(path) && !addPaths.includes(path)) addPaths.push(path);
   }
   if (addPaths.length === 0 && !(revokeTokens && revokePaths.length > 0)) return null;
-  return { id, addPaths, revokePaths };
+  return { id, addPaths, revokePaths, fromUrls };
+}
+
+/** Shorten a download URL for logs (no token). */
+function shortUrl(url: string): string {
+  const path = storagePathFromDownloadUrl(url);
+  if (path) return path;
+  return url.length > 80 ? `${url.slice(0, 77)}…` : url;
 }
 
 async function revokePathTokens(paths: string[]): Promise<number> {
@@ -82,8 +97,12 @@ async function revokePathTokens(paths: string[]): Promise<number> {
 }
 
 async function main(): Promise<void> {
+  requireBackupConfirmation({ apply });
   const db = adminDb();
-  console.log(`Mode: ${apply ? "APPLY" : "DRY-RUN"}${revokeTokens ? " + revoke-tokens" : ""}`);
+  console.log(
+    `Mode: ${apply ? "APPLY" : "DRY-RUN"}${revokeTokens ? " + revoke-tokens" : ""}` +
+      (apply ? "" : " (pass --apply --confirm-backup=gs://… to write)"),
+  );
 
   const snap = await db.collection("enquiries").get();
   const plans: Plan[] = [];
@@ -92,17 +111,26 @@ async function main(): Promise<void> {
     if (plan) plans.push(plan);
   }
 
-  console.log(`Enquiries to update: ${plans.length}`);
+  printDryRunSummary({
+    scanned: snap.size,
+    wouldChange: plans.length,
+    label: "Enquiries",
+    samples: plans.map((p) => ({
+      id: p.id,
+      before: p.fromUrls.slice(0, 2).map(shortUrl).join(", ") || "(urls→paths)",
+      after: p.addPaths.slice(0, 3).join(", ") || `(revoke only: ${p.revokePaths.length} object(s))`,
+    })),
+  });
+
   let written = 0;
   let revoked = 0;
   let batch = db.batch();
   let ops = 0;
 
   for (const plan of plans) {
-    console.log(`enquiry ${plan.id}: +${plan.addPaths.length} path(s)`);
-    for (const p of plan.addPaths) console.log(`  + ${p}`);
+    if (!apply) continue;
 
-    if (apply && plan.addPaths.length > 0) {
+    if (plan.addPaths.length > 0) {
       batch.update(db.collection("enquiries").doc(plan.id), {
         imagePaths: FieldValue.arrayUnion(...plan.addPaths),
         updatedAt: FieldValue.serverTimestamp(),
@@ -126,7 +154,7 @@ async function main(): Promise<void> {
   );
   if (!apply) {
     console.log(
-      "Re-run with --apply to write. Add --revoke-tokens only after every phone has the new app.",
+      "Re-run with --apply --confirm-backup=gs://… to write. Add --revoke-tokens only after every phone has the new app.",
     );
   }
 }

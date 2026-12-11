@@ -18,8 +18,9 @@
  * Indian numbers must produce zero changes; the script aborts otherwise.
  *
  * Usage:
- *   npx tsx scripts/migrations/2026_12_renormalize_foreign_phones.ts           # dry-run (default)
- *   npx tsx scripts/migrations/2026_12_renormalize_foreign_phones.ts --apply
+ *   npx tsx scripts/migrations/2026_12_renormalize_foreign_phones.ts
+ *   npx tsx scripts/migrations/2026_12_renormalize_foreign_phones.ts --apply \
+ *     --confirm-backup=gs://<bucket>/manual-YYYY-MM-DD
  */
 
 import "dotenv/config";
@@ -28,6 +29,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { adminDb as db } from "../lib/adminApp.js";
 import type { DocumentData, DocumentReference, WriteBatch } from "firebase-admin/firestore";
+import {
+  maskPhone,
+  printDryRunSummary,
+  requireBackupConfirmation,
+} from "./lib/migrationSafety.js";
 
 const firestore = db();
 const BATCH_SIZE = 400;
@@ -79,7 +85,8 @@ type EnquiryChange = { id: string; source: string; from: string; to: string };
 
 async function main() {
   assertFixture();
-  console.log(apply ? "=== APPLY MODE ===" : "=== DRY RUN (pass --apply to write) ===");
+  requireBackupConfirmation({ apply });
+  console.log(apply ? "=== APPLY MODE ===" : "=== DRY RUN (pass --apply --confirm-backup=gs://… to write) ===");
 
   const snap = await firestore.collection("enquiries").get();
   const changes: EnquiryChange[] = [];
@@ -101,19 +108,26 @@ async function main() {
     }
     // Only + / 00 input may change, and never to an Indian 10-digit key.
     if (!typedInternational(source) || next.length === 10) {
-      throw new Error(`Indian/legacy number would change: ${doc.id} ${JSON.stringify(source)} ${legacy} → ${next}`);
+      throw new Error(
+        `Indian/legacy number would change: ${doc.id} ${maskPhone(source)} ${maskPhone(legacy)} → ${maskPhone(next)}`,
+      );
     }
     if (current === next) continue; // already migrated
     changes.push({ id: doc.id, source, from: current, to: next });
     keyAfter.set(doc.id, next);
   }
 
-  console.log(`Enquiries scanned: ${snap.size}`);
+  printDryRunSummary({
+    scanned: snap.size,
+    wouldChange: changes.length,
+    label: "Enquiries",
+    samples: changes.map((c) => ({
+      id: c.id,
+      before: `phoneNormalized=${maskPhone(c.from)} (source ${maskPhone(c.source)})`,
+      after: maskPhone(c.to),
+    })),
+  });
   console.log(`  unchanged by the new rule (Indian / legacy): ${indianChecked}`);
-  console.log(`  foreign numbers to re-key: ${changes.length}`);
-  for (const c of changes) {
-    console.log(`  enquiry ${c.id}: ${JSON.stringify(c.source)} phoneNormalized ${JSON.stringify(c.from)} → ${JSON.stringify(c.to)}`);
-  }
 
   const stillUsed = new Set(keyAfter.values());
   const prefOps: Array<{ from: string; to: string; data: DocumentData; deleteOld: boolean }> = [];
@@ -132,13 +146,13 @@ async function main() {
     if (pref.exists) {
       const target = await firestore.collection("customer_prefs").doc(to).get();
       if (target.exists) {
-        console.log(`  customer_prefs/${to} already exists; leaving customer_prefs/${from} as is`);
+        console.log(`  customer_prefs/${maskPhone(to)} already exists; leaving ${maskPhone(from)} as is`);
       } else {
         const deleteOld = !stillUsed.has(from);
         prefOps.push({ from, to, data: pref.data()!, deleteOld });
         console.log(
-          `  customer_prefs/${from} → customer_prefs/${to}` +
-            (deleteOld ? "" : ` (copy; ${from} is still used by another enquiry)`),
+          `  customer_prefs/${maskPhone(from)} → customer_prefs/${maskPhone(to)}` +
+            (deleteOld ? "" : ` (copy; ${maskPhone(from)} is still used by another enquiry)`),
         );
       }
     }
@@ -150,14 +164,14 @@ async function main() {
       const exists = newId ? (await firestore.collection("reminders").doc(newId).get()).exists : false;
       reminderOps.push({ ref: r.ref, newId: exists ? null : newId, to, data: r.data() });
       console.log(
-        `  reminders/${r.id}: phoneNormalized ${from} → ${to}` +
-          (newId && !exists ? `, moved to reminders/${newId}` : ""),
+        `  reminders/${r.id}: phoneNormalized ${maskPhone(from)} → ${maskPhone(to)}` +
+          (newId && !exists ? `, would move id` : ""),
       );
     }
   }
 
-  console.log(`  customer_prefs to move: ${prefOps.length}`);
-  console.log(`  reminders to update: ${reminderOps.length}`);
+  console.log(`  customer_prefs that would change: ${prefOps.length}`);
+  console.log(`  reminders that would change: ${reminderOps.length}`);
 
   if (!apply) return;
 
