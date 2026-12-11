@@ -170,7 +170,7 @@ class HistoryFields {
 
 /// `enquiries/{id}/contacts/{auto}`. Append-only.
 class ContactFields {
-  static const String type = 'type'; // call | whatsapp | reminder | review_request | reengagement
+  static const String type = 'type'; // call | whatsapp | reminder | review_request | reengagement | manual
   static const String by = 'by'; // writer's uid
   static const String at = 'at';
 }

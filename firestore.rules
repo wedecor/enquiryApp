@@ -553,7 +553,7 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['type', 'at', 'by'])
           && request.resource.data.by == request.auth.uid
           && request.resource.data.at == request.time
-          && request.resource.data.type in ['call', 'whatsapp', 'reminder', 'review_request', 'reengagement'];
+          && request.resource.data.type in ['call', 'whatsapp', 'reminder', 'review_request', 'reengagement', 'manual'];
         allow update, delete: if false;
       }
 

@@ -15,7 +15,10 @@ enum ContactType {
   reviewRequest('review_request'),
 
   /// Yearly re-engagement wish ("same time next year").
-  reengagement('reengagement');
+  reengagement('reengagement'),
+
+  /// Staff marked contact without dialing (e.g. website lead with no phone).
+  manual('manual');
 
   const ContactType(this.value);
 
@@ -191,9 +194,12 @@ class ContactLogService {
         status == EnquiryStatus.approved;
   }
 
-  /// Call / WhatsApp / Follow Up reminder WhatsApp — not wishes or review requests.
+  /// Call / WhatsApp / Follow Up reminder / manual mark — not wishes or review requests.
   static bool isAssigningContactType(ContactType? type) {
-    return type == ContactType.call || type == ContactType.whatsapp || type == ContactType.reminder;
+    return type == ContactType.call ||
+        type == ContactType.whatsapp ||
+        type == ContactType.reminder ||
+        type == ContactType.manual;
   }
 
   /// Unassigned + open + assigning contact type → claim for the actor. Never overwrites.

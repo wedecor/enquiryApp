@@ -162,6 +162,18 @@ void main() {
         }, type: ContactType.reengagement),
         isFalse,
       );
+      expect(
+        ContactLogService.shouldAutoAssign(const {'statusValue': 'new'}, type: ContactType.manual),
+        isTrue,
+      );
+      expect(
+        ContactLogService.statusPromotionFields(
+          const {'statusValue': 'new'},
+          type: ContactType.manual,
+          uid: 'u1',
+        ).containsKey('statusValue'),
+        isTrue,
+      );
     });
 
     test('autoAssignFields sets assignee + updatedBy for self-notify skip', () {

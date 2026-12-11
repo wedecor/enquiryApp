@@ -1676,6 +1676,14 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
       );
     });
 
+    test('✅ Assigned staff can log a manual contact', async () => {
+      await assertSucceeds(
+        contacts(STAFF_UID, 'staff', 'enquiry-assigned-to-staff').add(
+          contactDoc(STAFF_UID, 'manual')
+        )
+      );
+    });
+
     test('❌ Staff cannot log a contact on someone else\'s enquiry', async () => {
       await assertFails(
         contacts(STAFF_UID, 'staff', 'enquiry-assigned-to-other').add(contactDoc(STAFF_UID))

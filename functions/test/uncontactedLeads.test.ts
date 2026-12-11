@@ -1,10 +1,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  hasUsableContactPhone,
   isTenAmIstSlot,
   isUncontactedAlertWindow,
   planUncontactedAlert,
   uncontactedClockStart,
+  uncontactedNotificationContent,
 } from "../src/uncontactedLeads";
 import { WEBSITE_LEAD_CREATED_BY } from "../src/websiteLeads";
 
@@ -14,6 +16,29 @@ const NOON_IST = new Date("2026-11-07T06:30:00Z");
 const TEN_AM_IST = new Date("2026-11-07T04:30:00Z");
 /** 2026-11-07 22:00 IST = 16:30 UTC */
 const NIGHT_IST = new Date("2026-11-07T16:30:00Z");
+
+describe("uncontactedNotificationContent", () => {
+  it("uses event detail when a usable phone is present", () => {
+    const content = uncontactedNotificationContent("e1", {
+      customerName: "Priya",
+      phoneNormalized: "9876543210",
+      eventTypeLabel: "Wedding",
+      eventDate: new Date("2026-12-12T00:00:00+05:30"),
+    });
+    assert.equal(content.title, "No one has contacted Priya yet");
+    assert.match(content.body, /Wedding/);
+  });
+
+  it("prompts WhatsApp/website reply when there is no usable number", () => {
+    assert.equal(hasUsableContactPhone({ phoneNormalized: "" }), false);
+    const content = uncontactedNotificationContent("e2", {
+      customerName: "Asha",
+      phoneNormalized: "",
+      customerPhone: "",
+    });
+    assert.equal(content.body, "No number — reply to their WhatsApp/website message");
+  });
+});
 
 describe("uncontactedClockStart / window", () => {
   it("daytime creations keep their createdAt as the clock start", () => {

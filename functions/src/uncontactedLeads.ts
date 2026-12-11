@@ -120,25 +120,36 @@ function truncate(value: string, max: number): string {
   return value.length <= max ? value : `${value.slice(0, max - 1)}…`;
 }
 
+/** True when the enquiry has a phone we can dial or WhatsApp (≥7 digits). */
+export function hasUsableContactPhone(data: Record<string, unknown>): boolean {
+  const norm = str(data.phoneNormalized) ?? "";
+  if (norm.length >= 7) return true;
+  const raw = `${str(data.customerPhone) ?? ""}${str(data.whatsappNumber) ?? ""}`;
+  return raw.replace(/\D/g, "").length >= 7;
+}
+
 export function uncontactedNotificationContent(
   enquiryId: string,
   data: Record<string, unknown>,
 ): { title: string; body: string; type: string; data: Record<string, string> } {
   const customer = str(data.customerName) ?? "Customer";
-  const typeLabel = eventTypeLabelOf(data);
-  const eventDate = toDate(data.eventDate);
-  const dateLabel = eventDate
-    ? new Intl.DateTimeFormat("en-IN", {
-        timeZone: "Asia/Kolkata",
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      }).format(eventDate)
-    : "";
-  const detail = [typeLabel, dateLabel].filter(Boolean).join(", ");
+  let body = "No number — reply to their WhatsApp/website message";
+  if (hasUsableContactPhone(data)) {
+    const typeLabel = eventTypeLabelOf(data);
+    const eventDate = toDate(data.eventDate);
+    const dateLabel = eventDate
+      ? new Intl.DateTimeFormat("en-IN", {
+          timeZone: "Asia/Kolkata",
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        }).format(eventDate)
+      : "";
+    body = truncate([typeLabel, dateLabel].filter(Boolean).join(", ") || "New enquiry waiting", 500);
+  }
   return {
     title: `No one has contacted ${customer} yet`,
-    body: truncate(detail || "New enquiry waiting", 500),
+    body,
     type: "lead_uncontacted",
     data: { type: "lead_uncontacted", enquiryId },
   };

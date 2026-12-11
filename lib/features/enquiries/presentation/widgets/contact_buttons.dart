@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/contacts/contact_launcher.dart';
 import '../../../../core/contacts/enquiry_whatsapp.dart';
 import '../../../../core/contacts/whatsapp_contacts.dart';
+import '../../../../core/services/contact_log_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../../settings/domain/app_config.dart';
@@ -27,6 +28,7 @@ class ContactButtons extends ConsumerWidget {
     this.eventDate,
     this.firstContact = true,
     this.shareCard = true,
+    this.statusValue,
   });
 
   /// Voice / dialer number.
@@ -46,6 +48,9 @@ class ContactButtons extends ConsumerWidget {
   /// Attach the brand/countdown card after opening chat (off in unit tests).
   final bool shareCard;
 
+  /// When New and there is no usable number, show "Mark as contacted".
+  final String? statusValue;
+
   String? get _waPhone {
     final wa = whatsappPhone?.trim();
     if (wa != null && wa.isNotEmpty) return wa;
@@ -62,8 +67,20 @@ class ContactButtons extends ConsumerWidget {
     final hasCall = callPhone != null && callPhone.isNotEmpty;
     final hasWa = _waPhone != null;
 
-    // Don't show buttons if no phone number — show a subtle hint instead
+    // No dialable number: New leads can still be marked contacted (website / WhatsApp).
     if (!hasCall && !hasWa) {
+      final isNew = statusValue == 'new';
+      if (isNew && enquiryId != null && enquiryId!.trim().isNotEmpty) {
+        return EnquiryRoundAction(
+          icon: Icons.check_circle_outline,
+          label: 'Mark as contacted',
+          color: AppColorScheme.info,
+          enabled: enabled,
+          onTap: () => _handleMarkContacted(context, ref),
+          semanticLabel: 'Mark $customerName as contacted',
+          semanticHint: 'Logs that you already replied without a phone number',
+        );
+      }
       return DecoratedBox(
         decoration: BoxDecoration(
           color: s.glassFill,
@@ -139,6 +156,21 @@ class ContactButtons extends ConsumerWidget {
             semanticHint: 'Opens WhatsApp chat with customer',
           ),
       ],
+    );
+  }
+
+  Future<void> _handleMarkContacted(BuildContext context, WidgetRef ref) async {
+    final id = enquiryId?.trim();
+    if (id == null || id.isEmpty) return;
+    final ok = await ref.read(contactLogServiceProvider).record(
+          enquiryId: id,
+          type: ContactType.manual,
+        );
+    if (!context.mounted) return;
+    _showErrorSnackBar(
+      context,
+      ok ? 'Marked as contacted' : 'Could not mark as contacted',
+      isError: !ok,
     );
   }
 
