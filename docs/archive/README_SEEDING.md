@@ -1,5 +1,9 @@
 # WeDecor Firestore Seeding - Complete Automation
 
+> **2026-12:** Do not place `serviceAccountKey.json` in the project folder.
+> Use `~/.config/wedecor/serviceAccountKey.json` + `GOOGLE_APPLICATION_CREDENTIALS`,
+> or `gcloud auth application-default login` (`scripts/lib/adminApp.ts`).
+
 ## 🚀 Three Ways to Seed (Choose One)
 
 ### Option A: Local (Recommended)
@@ -16,7 +20,8 @@ echo "ADMIN_UID=your_firebase_auth_uid" > .env
 
 ### Option B: Docker
 ```bash
-# 1. Ensure serviceAccountKey.json exists (from Option A step 1)
+# 1. Ensure GOOGLE_APPLICATION_CREDENTIALS points outside the repo
+#    (e.g. ~/.config/wedecor/serviceAccountKey.json from Option A)
 # 2. Set admin UID and seed
 echo "ADMIN_UID=your_firebase_auth_uid" > .env
 ./scripts/03_seed_docker.sh
@@ -122,9 +127,9 @@ docker-compose --version
 # 0) Install deps
 npm i
 
-# 1) Put your Firebase service account at:
-#    ./serviceAccountKey.json
-#    OR export GOOGLE_APPLICATION_CREDENTIALS to its absolute path.
+# 1) Credentials via scripts/lib/adminApp.ts:
+#    gcloud auth application-default login
+#    OR export GOOGLE_APPLICATION_CREDENTIALS=~/.config/wedecor/serviceAccountKey.json
 
 # 2) Run the full pipeline (UID → seed → verify)
 npm run seed:local

@@ -52,6 +52,9 @@ Accounts → Keys → create a new key, then delete the old one.
 Against the emulator, set `FIRESTORE_EMULATOR_HOST` (and `FIREBASE_AUTH_EMULATOR_HOST`);
 no credentials are needed.
 
+History cleanup (APKs / accidental keys): see `docs/REPO_HISTORY_CLEANUP.md`. Do **not**
+run `git filter-repo` unless you are prepared to force-push.
+
 ## Stripe
 - Revoke: Dashboard → Developers → API keys → reveal/regenerate secret keys.
 - Store: Secret manager / GitHub Secrets as `STRIPE_SECRET_KEY`.
