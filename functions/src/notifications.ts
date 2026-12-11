@@ -372,13 +372,20 @@ export function deriveEnquiryNotificationEvents(
     out.push({ event: "assigned", actorUid: actorForOther, notifyAdmins: false, notifyAssignee: true });
   }
   if (statusChanged) {
-    out.push({
-      event: "status_changed",
-      actorUid: triggerActorUid(after, "status_changed"),
-      oldStatus: typeof before.statusValue === "string" ? before.statusValue : null,
-      notifyAdmins: true,
-      notifyAssignee: !assignedChanged,
-    });
+    // System writers (autoExpire / migration) send their own summary or
+    // auto-complete push — skip the generic "Enquiry Status Updated" path.
+    const statusActor = str(after.statusUpdatedBy) ?? str(after.updatedBy);
+    const systemStatus =
+      statusActor === "system" || (statusActor !== null && statusActor.startsWith("system:"));
+    if (!systemStatus) {
+      out.push({
+        event: "status_changed",
+        actorUid: triggerActorUid(after, "status_changed"),
+        oldStatus: typeof before.statusValue === "string" ? before.statusValue : null,
+        notifyAdmins: true,
+        notifyAssignee: !assignedChanged,
+      });
+    }
   } else if (userChanged) {
     out.push({
       event: "updated",

@@ -275,17 +275,71 @@ describe("deriveEnquiryNotificationEvents (pure)", () => {
     );
   });
 
-  it("missing or system actor produces empty actorUid so nobody is excluded", () => {
+  it("system auto-close / auto-complete → no status_changed (own pushes only)", () => {
+    assert.deepEqual(
+      deriveEnquiryNotificationEvents(
+        { customerName: "A", statusValue: "new", assignedTo: "staff1" },
+        {
+          customerName: "A",
+          statusValue: "closed_lost",
+          assignedTo: "staff1",
+          statusUpdatedBy: "system:auto-close",
+          lostReason: "date_passed",
+        },
+      ),
+      [],
+    );
+    assert.deepEqual(
+      deriveEnquiryNotificationEvents(
+        { customerName: "A", statusValue: "approved" },
+        { customerName: "A", statusValue: "completed", statusUpdatedBy: "system:auto-complete" },
+      ),
+      [],
+    );
     assert.deepEqual(
       deriveEnquiryNotificationEvents(
         { customerName: "A", statusValue: "approved" },
         { customerName: "A", statusValue: "completed", statusUpdatedBy: "system" },
+      ),
+      [],
+    );
+  });
+
+  it("missing statusUpdatedBy still emits status_changed with empty actorUid", () => {
+    assert.deepEqual(
+      deriveEnquiryNotificationEvents(
+        { customerName: "A", statusValue: "approved" },
+        { customerName: "A", statusValue: "completed" },
       ),
       [
         {
           event: "status_changed",
           actorUid: "",
           oldStatus: "approved",
+          notifyAdmins: true,
+          notifyAssignee: true,
+        },
+      ],
+    );
+  });
+
+  it("user status change still emits status_changed", () => {
+    assert.deepEqual(
+      deriveEnquiryNotificationEvents(
+        { customerName: "A", statusValue: "in_talks", assignedTo: "staff1" },
+        {
+          customerName: "A",
+          statusValue: "closed_lost",
+          assignedTo: "staff1",
+          statusUpdatedBy: "admin1",
+          lostReason: "no_response",
+        },
+      ),
+      [
+        {
+          event: "status_changed",
+          actorUid: "admin1",
+          oldStatus: "in_talks",
           notifyAdmins: true,
           notifyAssignee: true,
         },
