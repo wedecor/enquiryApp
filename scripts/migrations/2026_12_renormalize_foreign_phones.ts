@@ -48,6 +48,8 @@ function normalizePhone(raw: unknown): string {
   if (digits.startsWith("00")) digits = digits.slice(2);
   if (digits.length === 12 && digits.startsWith("91")) return digits.slice(-10);
   if (digits.length === 13 && digits.startsWith("910")) return digits.slice(-10);
+  // Foreign + / 00: keep full digit string before the bare-10 Indian path.
+  if (international && !digits.startsWith("91")) return digits;
   if (digits.length === 11 && digits.startsWith("0")) return digits.slice(-10);
   if (digits.length === 10) return digits;
   if (international) return digits;
