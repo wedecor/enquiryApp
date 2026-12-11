@@ -3,9 +3,9 @@
  * Migration: backfill `phoneNormalized` on enquiries (customer identity for the
  * lookupCustomer callable — repeat customers and duplicate warnings).
  *
- * Rule (must match lib/core/utils/phone_normalizer.dart and functions/src/customers.ts):
- *   1. keep digits only;
- *   2. if more than 10 digits remain, keep the last 10 (+91 / 0091 / leading 0 dropped).
+ * Rule: scripts/lib/normalizePhone.ts (same as functions/src/customers.ts /
+ * lib/core/utils/phone_normalizer.dart). Foreign + / 00 numbers keep their country
+ * code — this script must never last-10 them.
  *
  * Source: `customerPhone`, falling back to `whatsappNumber` when the phone is empty.
  * Updates only enquiries whose stored value is missing or differs (old digits-only
@@ -19,17 +19,12 @@
 
 import "dotenv/config";
 import { adminDb as db } from "../lib/adminApp.js";
+import { normalizePhone } from "../lib/normalizePhone.js";
 import { type DocumentReference } from "firebase-admin/firestore";
 
 const firestore = db();
 const BATCH_SIZE = 400;
 const apply = process.argv.includes("--apply");
-
-function normalizePhone(raw: unknown): string {
-  if (typeof raw !== "string") return "";
-  const digits = raw.replace(/\D/g, "");
-  return digits.length > 10 ? digits.slice(-10) : digits;
-}
 
 async function main() {
   console.log(apply ? "=== APPLY MODE ===" : "=== DRY RUN (pass --apply to write) ===");

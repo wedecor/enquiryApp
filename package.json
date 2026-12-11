@@ -20,6 +20,8 @@
     "sec:rules": "tsx scripts/security/check_rules.ts",
     "sec:logs": "tsx scripts/security/check_logs.ts",
     "sec:all": "tsx scripts/security/run_audit.ts",
+    "test:scripts": "node --import tsx --test scripts/check_ship_release.test.ts scripts/lib/normalizePhone.test.ts scripts/migrations/lib/migrationSafety.test.ts scripts/migrations/2026_12_rederive_payment_status.test.ts",
+    "check:ship": "node --import tsx --test scripts/check_ship_release.test.ts",
     "migrate:tokens": "tsx scripts/migrations/move_tokens_private.ts",
     "refactor:secrets": "tsx scripts/refactors/replace_secrets.ts",
     "refactor:logs": "tsx scripts/refactors/replace_risky_logs.ts",

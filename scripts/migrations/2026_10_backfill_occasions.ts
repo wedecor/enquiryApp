@@ -25,6 +25,7 @@
 import "dotenv/config";
 import { createRequire } from "node:module";
 import { adminDb as db } from "../lib/adminApp.js";
+import { normalizePhone } from "../lib/normalizePhone.js";
 import { Timestamp, type DocumentData, type DocumentReference } from "firebase-admin/firestore";
 
 // functions/ is CommonJS; load it through require so tsx resolves every export.
@@ -52,12 +53,6 @@ function toDate(raw: unknown): Date | null {
 
 function str(raw: unknown): string | null {
   return typeof raw === "string" && raw.trim() ? raw.trim() : null;
-}
-
-function normalizePhone(raw: unknown): string {
-  if (typeof raw !== "string") return "";
-  const digits = raw.replace(/\D/g, "");
-  return digits.length > 10 ? digits.slice(-10) : digits;
 }
 
 /** Mirrors functions/src/occasionStamping.ts toStampSource. */
