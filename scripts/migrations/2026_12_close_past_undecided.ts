@@ -11,16 +11,18 @@
  */
 
 import "dotenv/config";
+import { createRequire } from "node:module";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "../lib/adminApp.js";
 import { maskPhone, printDryRunSummary, requireBackupConfirmation } from "./lib/migrationSafety.js";
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const followUps = require("../../functions/src/followUpsLogic.ts") as typeof import("../../functions/src/followUpsLogic.js");
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const statusVocab = require("../../functions/src/statusVocabulary.ts") as typeof import("../../functions/src/statusVocabulary.js");
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const lostVocab = require("../../functions/src/lostReasonVocabulary.ts") as typeof import("../../functions/src/lostReasonVocabulary.js");
+type FollowUps = typeof import("../../functions/src/followUpsLogic.js");
+type StatusVocab = typeof import("../../functions/src/statusVocabulary.js");
+type LostVocab = typeof import("../../functions/src/lostReasonVocabulary.js");
+const require = createRequire(import.meta.url);
+const followUps: FollowUps = require("../../functions/src/followUpsLogic.ts");
+const statusVocab: StatusVocab = require("../../functions/src/statusVocabulary.ts");
+const lostVocab: LostVocab = require("../../functions/src/lostReasonVocabulary.ts");
 
 const apply = process.argv.includes("--apply");
 const SYSTEM_USER = "system";
