@@ -9,6 +9,7 @@ import '../../../../../core/theme/app_theme.dart';
 import '../../../../../core/theme/tokens.dart';
 import '../../../../../ui/primitives/primitives.dart';
 import '../../../../admin/analytics/presentation/analytics_screen.dart';
+import '../../../../admin/checklist_templates/presentation/checklist_templates_screen.dart';
 import '../../../../admin/dropdowns/presentation/dropdown_management_screen.dart';
 import '../../../../admin/users/presentation/user_management_screen.dart';
 import '../../widgets/settings_layout.dart';
@@ -44,6 +45,18 @@ class DataIntegrationsTab extends ConsumerWidget {
                 Navigator.of(
                   context,
                 ).push(MaterialPageRoute<void>(builder: (_) => const DropdownManagementScreen()));
+              },
+            ),
+            SettingsTile(
+              icon: Icons.checklist_rounded,
+              iconColor: AppColorScheme.chartBlue,
+              title: 'Checklist templates',
+              subtitle: 'Prefill booking checklists by event type',
+              trailing: const SettingsChevron(),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const ChecklistTemplatesScreen()),
+                );
               },
             ),
             SettingsTile(

@@ -13,6 +13,7 @@ import '../../domain/enquiry_images.dart';
 import '../../domain/enquiry_lifecycle.dart';
 import '../../domain/enquiry_location.dart';
 import '../../domain/event_functions.dart';
+import 'checklist_section.dart';
 import 'customer_info_section.dart';
 import 'customer_other_events_section.dart';
 import 'enquiry_assignment_section.dart';
@@ -87,6 +88,13 @@ class EnquiryDetailsBody extends StatelessWidget {
         enquiryId: enquiryId,
         enquiryData: enquiryData,
         canEdit: canEditFunctions,
+      ),
+      ChecklistSection(
+        enquiryId: enquiryId,
+        enquiryData: enquiryData,
+        userRole: userRole,
+        canEdit: userRole == UserRole.admin ||
+            (enquiryData['assignedTo'] as String?) == currentUserId,
       ),
       if (userRole == UserRole.admin)
         QuotationSection(

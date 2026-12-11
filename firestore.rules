@@ -179,6 +179,17 @@ service cloud.firestore {
         && !diff.changedKeys().hasAny(enquiryMoneyFields());
     }
 
+    // Stamped by onChecklistWritten — clients must never set these.
+    function checklistServerOnlyFields() {
+      return ['checklistTotal', 'checklistDone', 'checklistUnreturned', 'checklistCountersUpdatedAt'];
+    }
+
+    function isNotWritingChecklistCounters() {
+      let diff = request.resource.data.diff(resource.data);
+      return !diff.addedKeys().hasAny(checklistServerOnlyFields())
+        && !diff.changedKeys().hasAny(checklistServerOnlyFields());
+    }
+
     // Fields a staff member may set when creating a self-assigned New enquiry
     // (admin create form minus money / quote / assignee of others).
     function staffCreateFields() {
@@ -465,7 +476,9 @@ service cloud.firestore {
         && isValidImagePaths(id)
         && isValidReviewReceivedChange()
         && isValidReviewAskedChange()
-        && isNotWritingParentMoney() && (isAdmin()
+        && isNotWritingParentMoney()
+        && isNotWritingChecklistCounters()
+        && (isAdmin()
         || (
           // Staff can update if:
           // 1. They are assigned to the enquiry
@@ -575,6 +588,63 @@ service cloud.firestore {
       match /quotations/{quoteId} {
         allow read, write: if isAdmin();
       }
+
+      // Event checklist (Part 1) — assignee or admin; booking statuses only.
+      function parentBookingStatus() {
+        return get(/databases/$(database)/documents/enquiries/$(id)).data.get('statusValue', '');
+      }
+
+      function parentBookingStatusAfter() {
+        return getAfter(/databases/$(database)/documents/enquiries/$(id)).data.get('statusValue', '');
+      }
+
+      function isBookingStatus(raw) {
+        return raw in ['approved', 'completed', 'confirmed', 'scheduled'];
+      }
+
+      function isValidChecklistItem() {
+        let d = request.resource.data;
+        return d.keys().hasOnly([
+            'name', 'qty', 'note', 'status', 'order', 'fromTemplate',
+            'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+          ])
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+          && d.qty is int && d.qty >= 1 && d.qty <= 999
+          && d.status in ['todo', 'packed', 'loaded', 'setup', 'returned', 'skipped']
+          && d.order is int
+          && d.fromTemplate is bool
+          && d.updatedBy == request.auth.uid
+          && d.updatedAt == request.time
+          && (!('note' in d) || d.note == null || (d.note is string && d.note.size() <= 200));
+      }
+
+      match /checklist/{itemId} {
+        allow read: if isAdmin() || isAssignedStaff();
+        allow create: if (isAdmin() || isAssignedStaffAfter())
+          && isBookingStatus(parentBookingStatusAfter())
+          && isValidChecklistItem()
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update: if (isAdmin() || isAssignedStaff())
+          && isBookingStatus(parentBookingStatus())
+          && isValidChecklistItem()
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if (isAdmin() || isAssignedStaff())
+          && isBookingStatus(parentBookingStatus());
+      }
+    }
+
+    // Checklist templates — one doc per event type value (+ "default").
+    match /checklist_templates/{templateId} {
+      allow read: if isActiveUser();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['items', 'updatedAt', 'updatedBy'])
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.items is list
+        && request.resource.data.items.size() <= 150;
+      allow delete: if isAdmin();
     }
 
     // Shared catalog of quote line items (admin only).

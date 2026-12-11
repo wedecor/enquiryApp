@@ -2888,6 +2888,131 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
       await assertFails(adminFh.delete());
     });
   });
+
+  describe('✅ Event checklist & templates', () => {
+    const FV = () => require('firebase/compat/app').default.firestore.FieldValue;
+
+    const seedBooking = async (id, assignedTo, statusValue = 'approved') => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context.firestore().collection('enquiries').doc(id).set({
+          customerName: 'Booked',
+          statusValue,
+          assignedTo,
+          eventDate: new Date('2026-12-20'),
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          createdBy: ADMIN_UID,
+        });
+      });
+    };
+
+    const checklistItem = (uid, overrides = {}) => ({
+      name: 'Balloon arch',
+      qty: 1,
+      status: 'todo',
+      order: 0,
+      fromTemplate: true,
+      createdAt: FV().serverTimestamp(),
+      createdBy: uid,
+      updatedAt: FV().serverTimestamp(),
+      updatedBy: uid,
+      ...overrides,
+    });
+
+    test('✅ Assignee can create/read checklist on own booking; other staff denied', async () => {
+      await seedBooking('booking-staff', STAFF_UID);
+      const own = testEnv
+        .authenticatedContext(STAFF_UID, { role: 'staff' })
+        .firestore()
+        .collection('enquiries')
+        .doc('booking-staff')
+        .collection('checklist');
+      await assertSucceeds(own.doc('i1').set(checklistItem(STAFF_UID)));
+      await assertSucceeds(own.doc('i1').get());
+      await assertSucceeds(own.get());
+
+      await seedBooking('booking-other', OTHER_STAFF_UID);
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context
+          .firestore()
+          .collection('enquiries')
+          .doc('booking-other')
+          .collection('checklist')
+          .doc('x')
+          .set({
+            name: 'X',
+            qty: 1,
+            status: 'todo',
+            order: 0,
+            fromTemplate: false,
+            createdAt: new Date(),
+            createdBy: OTHER_STAFF_UID,
+            updatedAt: new Date(),
+            updatedBy: OTHER_STAFF_UID,
+          });
+      });
+      const other = testEnv
+        .authenticatedContext(STAFF_UID, { role: 'staff' })
+        .firestore()
+        .collection('enquiries')
+        .doc('booking-other')
+        .collection('checklist');
+      await assertFails(other.doc('x').get());
+      await assertFails(other.get());
+      await assertFails(other.doc('y').set(checklistItem(STAFF_UID)));
+    });
+
+    test('❌ Checklist only on bookings (not New)', async () => {
+      await seedBooking('enquiry-new-check', STAFF_UID, 'new');
+      const col = testEnv
+        .authenticatedContext(STAFF_UID, { role: 'staff' })
+        .firestore()
+        .collection('enquiries')
+        .doc('enquiry-new-check')
+        .collection('checklist');
+      await assertFails(col.doc('i1').set(checklistItem(STAFF_UID)));
+    });
+
+    test('❌ Clients cannot write checklist server counters', async () => {
+      await seedBooking('booking-counters', STAFF_UID);
+      const staffDb = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
+      await assertFails(
+        staffDb.collection('enquiries').doc('booking-counters').update({
+          checklistTotal: 5,
+          updatedAt: FV().serverTimestamp(),
+          updatedBy: STAFF_UID,
+        })
+      );
+      const adminDb = testEnv.authenticatedContext(ADMIN_UID, { role: 'admin' }).firestore();
+      await assertFails(
+        adminDb.collection('enquiries').doc('booking-counters').update({
+          checklistDone: 2,
+          updatedAt: FV().serverTimestamp(),
+          updatedBy: ADMIN_UID,
+        })
+      );
+    });
+
+    test('✅ Admin writes checklist templates; staff read-only', async () => {
+      const adminDb = testEnv.authenticatedContext(ADMIN_UID, { role: 'admin' }).firestore();
+      await assertSucceeds(
+        adminDb.collection('checklist_templates').doc('default').set({
+          items: [{ name: 'Tape', qty: 2 }],
+          updatedAt: FV().serverTimestamp(),
+          updatedBy: ADMIN_UID,
+        })
+      );
+      const staffDb = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
+      await assertSucceeds(staffDb.collection('checklist_templates').doc('default').get());
+      await assertFails(
+        staffDb.collection('checklist_templates').doc('default').set({
+          items: [],
+          updatedAt: FV().serverTimestamp(),
+          updatedBy: STAFF_UID,
+        })
+      );
+    });
+  });
 });
 
 // Add test completion logging
