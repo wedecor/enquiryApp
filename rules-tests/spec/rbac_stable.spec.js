@@ -199,12 +199,37 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
     });
 
     test('✅ Staff can create a self-assigned New enquiry (no money)', async () => {
-      const staffContext = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' });
-      const firestore = staffContext.firestore();
+      const firebase = require('firebase/compat/app').default;
+      require('firebase/compat/firestore');
+      const FV = firebase.firestore.FieldValue;
+      const firestore = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
 
       await assertSucceeds(
         firestore.collection('enquiries').doc('staff-created-ok').set({
           customerName: 'Walk-in Customer',
+          customerPhone: '9876543210',
+          eventType: 'Wedding',
+          eventTypeValue: 'Wedding',
+          eventDate: new Date(),
+          statusValue: 'new',
+          statusLabel: 'New',
+          priority: 'medium',
+          priorityValue: 'medium',
+          source: 'walk_in',
+          sourceValue: 'walk_in',
+          assignedTo: STAFF_UID,
+          createdAt: FV.serverTimestamp(),
+          updatedAt: FV.serverTimestamp(),
+          createdBy: STAFF_UID,
+        })
+      );
+    });
+
+    test('❌ Staff create requires createdAt/updatedAt == request.time (serverTimestamp)', async () => {
+      const firestore = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
+      await assertFails(
+        firestore.collection('enquiries').doc('staff-created-client-time').set({
+          customerName: 'Client Time',
           customerPhone: '9876543210',
           eventType: 'Wedding',
           eventTypeValue: 'Wedding',

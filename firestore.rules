@@ -207,6 +207,8 @@ service cloud.firestore {
       return d.assignedTo == request.auth.uid
         && d.createdBy == request.auth.uid
         && d.statusValue == 'new'
+        && d.createdAt == request.time
+        && d.updatedAt == request.time
         && !d.keys().hasAny(enquiryMoneyFields())
         && d.keys().hasOnly(staffCreateFields());
     }
