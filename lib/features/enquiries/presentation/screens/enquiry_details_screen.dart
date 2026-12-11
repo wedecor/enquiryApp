@@ -71,28 +71,8 @@ class _EnquiryDetailsScreenState extends ConsumerState<EnquiryDetailsScreen> {
     final currentUser = ref.watch(currentUserWithFirestoreProvider);
     final roleAsync = ref.watch(roleProvider);
 
-    final actions = roleAsync.maybeWhen(
-      data: (role) => role != UserRole.admin
-          ? const <Widget>[]
-          : [
-              EnquiryRoundButton(
-                icon: Icons.edit_outlined,
-                tooltip: 'Edit Enquiry',
-                onTap: _openEdit,
-              ),
-              EnquiryRoundButton(
-                icon: Icons.delete_outline_rounded,
-                tooltip: 'Delete Enquiry',
-                iconColor: Theme.of(context).colorScheme.error,
-                onTap: _isUpdatingStatus
-                    ? null
-                    : () async {
-                        await _confirmAndDelete(context);
-                      },
-              ),
-            ],
-      orElse: () => const <Widget>[],
-    );
+    // Edit/delete actions need the enquiry's assignee; filled once the stream loads.
+    const actions = <Widget>[];
 
     return AmbientBackdrop(
       child: Scaffold(
@@ -206,6 +186,11 @@ class _EnquiryDetailsScreenState extends ConsumerState<EnquiryDetailsScreen> {
         ? nextFunctionOf(functions, DateTime.now())?.day
         : (eventDateTs is Timestamp ? eventDateTs.toDate() : null);
     final isAdmin = userRole == UserRole.admin;
+    final permissions = ref.watch(userPermissionsProvider);
+    final canEditThis = permissions.canEditEnquiry(
+      assignedTo: enquiryData['assignedTo'] as String?,
+      currentUid: currentUserId,
+    );
     final phone = customerPhone?.trim() ?? '';
     final otherEvents = phone.isEmpty
         ? null
@@ -215,7 +200,19 @@ class _EnquiryDetailsScreenState extends ConsumerState<EnquiryDetailsScreen> {
               )
               .valueOrNull;
     final loadedActions = [
-      ...actions,
+      if (canEditThis && permissions.canOpenEditForm)
+        EnquiryRoundButton(icon: Icons.edit_outlined, tooltip: 'Edit Enquiry', onTap: _openEdit),
+      if (isAdmin)
+        EnquiryRoundButton(
+          icon: Icons.delete_outline_rounded,
+          tooltip: 'Delete Enquiry',
+          iconColor: Theme.of(context).colorScheme.error,
+          onTap: _isUpdatingStatus
+              ? null
+              : () async {
+                  await _confirmAndDelete(context);
+                },
+        ),
       if (isAdmin)
         EnquiryRoundButton(
           icon: Icons.more_horiz_rounded,
@@ -307,7 +304,7 @@ class _EnquiryDetailsScreenState extends ConsumerState<EnquiryDetailsScreen> {
                         instagramHandle: config?.instagramHandle,
                       );
                     },
-              onEdit: userRole == UserRole.admin ? _openEdit : null,
+              onEdit: canEditThis && permissions.canOpenEditForm ? _openEdit : null,
             ),
           ),
         ),

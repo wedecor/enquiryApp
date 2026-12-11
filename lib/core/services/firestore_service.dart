@@ -339,8 +339,9 @@ class FirestoreService {
         'paymentStatusValue': paymentStatus,
         if (paymentStatusLabel != null) 'paymentStatusLabel': paymentStatusLabel,
       },
-      'totalCost': totalCost,
-      'advancePaid': advancePaid,
+      // Omit null money so staff creates never touch the financial summary.
+      if (totalCost != null) 'totalCost': totalCost,
+      if (advancePaid != null) 'advancePaid': advancePaid,
       'assignedTo': assignedTo,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),

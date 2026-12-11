@@ -190,11 +190,12 @@ class _EnquiryFormScreenState extends ConsumerState<EnquiryFormScreen>
   Widget build(BuildContext context) {
     // Watch role provider directly to handle loading state properly
     final isAdmin = ref.watch(isAdminProvider);
+    final canCreate = ref.watch(userPermissionsProvider).canCreateEnquiries;
 
-    if (widget.mode == 'create' && !isAdmin) {
+    if (widget.mode == 'create' && !canCreate) {
       return _stateFrame(
         Text(
-          'Only admins can create enquiries',
+          'You do not have permission to create enquiries',
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodyLarge,
         ),
@@ -250,18 +251,19 @@ class _EnquiryFormScreenState extends ConsumerState<EnquiryFormScreen>
           if (value != null) setState(() => _selectedSource = value);
         },
         showLeadSource: true,
-        // New enquiries are always created as 'new' (see _createEnquiry),
-        // so the status picker only appears when editing.
-        showStatus: widget.mode == 'edit',
+        // Staff create/edit: status stays New on create; edit uses status control
+        // elsewhere. Admin edit shows the picker.
+        showStatus: widget.mode == 'edit' && isAdmin,
       ),
-      EnquiryFormFinancialFields(
-        totalCostController: _totalCostController,
-        advancePaidController: _advancePaidController,
-        parseDouble: _parseDouble,
-        quotedAmountController: _quotedAmountController,
-        quotedAt: _quotedAt,
-        onQuotedAtChanged: (value) => setState(() => _quotedAt = value),
-      ),
+      if (isAdmin)
+        EnquiryFormFinancialFields(
+          totalCostController: _totalCostController,
+          advancePaidController: _advancePaidController,
+          parseDouble: _parseDouble,
+          quotedAmountController: _quotedAmountController,
+          quotedAt: _quotedAt,
+          onQuotedAtChanged: (value) => setState(() => _quotedAt = value),
+        ),
       EnquiryFormSection(
         eyebrow: 'Notes',
         title: 'Additional Information',

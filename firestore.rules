@@ -37,6 +37,7 @@ service cloud.firestore {
         'customerName',
         'customerPhone',
         'customerEmail',
+        'whatsappNumber',
         'eventLocation',
         'locationPlaceId',
         'locationAddress',
@@ -176,6 +177,36 @@ service cloud.firestore {
       let diff = request.resource.data.diff(resource.data);
       return !diff.addedKeys().hasAny(enquiryMoneyFields())
         && !diff.changedKeys().hasAny(enquiryMoneyFields());
+    }
+
+    // Fields a staff member may set when creating a self-assigned New enquiry
+    // (admin create form minus money / quote / assignee of others).
+    function staffCreateFields() {
+      return [
+        'customerName', 'customerPhone', 'customerEmail', 'whatsappNumber',
+        'eventLocation', 'locationPlaceId', 'locationAddress', 'locationLat',
+        'locationLng', 'locationArea', 'locationCity',
+        'eventType', 'eventTypeValue', 'eventTypeLabel', 'eventDate',
+        'functions', 'functionCount', 'eventStartDate',
+        'notes', 'description', 'guestCount', 'budgetRange',
+        'source', 'sourceValue', 'sourceLabel',
+        'priority', 'priorityValue', 'priorityLabel',
+        'images', 'imagePaths',
+        'statusValue', 'statusLabel',
+        'assignedTo', 'assigneeName',
+        'createdBy', 'createdAt', 'updatedAt', 'updatedBy',
+        'customerNameLower', 'phoneNormalized', 'textIndex',
+        'occasionPerson', 'occasionReminders'
+      ];
+    }
+
+    function isValidStaffCreate() {
+      let d = request.resource.data;
+      return d.assignedTo == request.auth.uid
+        && d.createdBy == request.auth.uid
+        && d.statusValue == 'new'
+        && !d.keys().hasAny(enquiryMoneyFields())
+        && d.keys().hasOnly(staffCreateFields());
     }
 
     // Stage / lost bookkeeping written by EnquiryRepository.updateStatus and the edit
@@ -412,9 +443,11 @@ service cloud.firestore {
       allow read: if isAdmin()
         || (isStaff() && resource.data.assignedTo == request.auth.uid);
       
-      // Create: Admin only, and never with money on the parent (see financial/summary).
-      allow create: if isAdmin() && !request.resource.data.keys().hasAny(enquiryMoneyFields())
-        && isValidImagePaths(id);
+      // Create: admins (no parent money); staff only self-assigned New (no money).
+      allow create: if isValidImagePaths(id) && (
+        (isAdmin() && !request.resource.data.keys().hasAny(enquiryMoneyFields()))
+        || (isStaff() && isValidStaffCreate())
+      );
       
       // Delete: Admin only (staff cannot delete enquiries)
       allow delete: if isAdmin();

@@ -97,19 +97,21 @@ void main() {
       });
 
       test('should provide correct permissions for staff role', () {
-        // Staff should have limited permissions
+        // Staff may create/edit own enquiries; no delete/analytics/users.
         const staffPermissions = UserPermissions(
           canViewEnquiries: true,
-          canCreateEnquiries: false,
-          canEditEnquiries: false,
+          canCreateEnquiries: true,
+          canEditEnquiries: true,
           canDeleteEnquiries: false,
           canViewAnalytics: false,
           canManageUsers: false,
+          canOpenEditForm: true,
         );
 
         expect(staffPermissions.canViewEnquiries, isTrue);
-        expect(staffPermissions.canCreateEnquiries, isFalse);
-        expect(staffPermissions.canEditEnquiries, isFalse);
+        expect(staffPermissions.canCreateEnquiries, isTrue);
+        expect(staffPermissions.canEditEnquiries, isTrue);
+        expect(staffPermissions.canOpenEditForm, isTrue);
         expect(staffPermissions.canDeleteEnquiries, isFalse);
         expect(staffPermissions.canViewAnalytics, isFalse);
         expect(staffPermissions.canManageUsers, isFalse);
@@ -119,23 +121,16 @@ void main() {
         // Test that staff cannot perform admin-only actions
         const staffPermissions = UserPermissions(
           canViewEnquiries: true,
-          canCreateEnquiries: false,
-          canEditEnquiries: false,
+          canCreateEnquiries: true,
+          canEditEnquiries: true,
           canDeleteEnquiries: false,
           canViewAnalytics: false,
           canManageUsers: false,
+          canOpenEditForm: true,
         );
 
-        // Staff should not be able to edit enquiries
-        expect(staffPermissions.canEditEnquiries, isFalse);
-
-        // Staff should not be able to delete enquiries
         expect(staffPermissions.canDeleteEnquiries, isFalse);
-
-        // Staff should not be able to view analytics
         expect(staffPermissions.canViewAnalytics, isFalse);
-
-        // Staff should not be able to manage users
         expect(staffPermissions.canManageUsers, isFalse);
       });
 
@@ -152,19 +147,20 @@ void main() {
           canManageUsers: true,
         );
 
-        // Staff role - limited access
+        // Staff role - create/edit own; no admin surfaces
         const staffPermissions = UserPermissions(
           canViewEnquiries: true,
-          canCreateEnquiries: false,
-          canEditEnquiries: false,
+          canCreateEnquiries: true,
+          canEditEnquiries: true,
           canDeleteEnquiries: false,
           canViewAnalytics: false,
           canManageUsers: false,
+          canOpenEditForm: true,
         );
 
-        // Verify admin has more permissions than staff
         expect(adminPermissions.canEditEnquiries, isTrue);
-        expect(staffPermissions.canEditEnquiries, isFalse);
+        expect(staffPermissions.canEditEnquiries, isTrue);
+        expect(staffPermissions.canCreateEnquiries, isTrue);
 
         expect(adminPermissions.canDeleteEnquiries, isTrue);
         expect(staffPermissions.canDeleteEnquiries, isFalse);

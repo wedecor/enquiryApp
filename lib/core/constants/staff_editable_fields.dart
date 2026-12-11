@@ -4,6 +4,7 @@ const List<String> staffEditableFields = [
   'customerName',
   'customerPhone',
   'customerEmail',
+  'whatsappNumber',
   'eventLocation',
   'locationPlaceId',
   'locationAddress',

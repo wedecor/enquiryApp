@@ -691,6 +691,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
   Future<void> _createEnquiry(UserModel currentUser) async {
     final firestoreService = ref.read(firestoreServiceProvider);
     final dropdownLookup = await ref.read(dropdownLookupProvider.future);
+    final isAdmin = ref.read(isAdminProvider);
 
     const statusValue = 'new';
     final statusLabel = dropdownLookup.labelForStatus(statusValue);
@@ -709,10 +710,13 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     final priorityValue = _selectedPriority ?? 'medium';
     final priorityLabel = dropdownLookup.labelForPriority(priorityValue);
 
-    // Payment status follows the amounts; no total means no payment status.
-    final totalCost = _parseDouble(_totalCostController.text);
-    final advancePaid = _parseDouble(_advancePaidController.text);
-    final paymentStatusValue = derivePaymentStatus(total: totalCost, advance: advancePaid);
+    // Staff creates are always self-assigned New with no money / quotes.
+    final assignedTo = isAdmin ? _selectedAssignedTo : currentUser.uid;
+    final totalCost = isAdmin ? _parseDouble(_totalCostController.text) : null;
+    final advancePaid = isAdmin ? _parseDouble(_advancePaidController.text) : null;
+    final paymentStatusValue = isAdmin
+        ? derivePaymentStatus(total: totalCost, advance: advancePaid)
+        : null;
     final paymentStatusLabel = paymentStatusValue == null
         ? null
         : dropdownLookup.labelForPaymentStatus(paymentStatusValue);
@@ -720,7 +724,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     final sourceValue = _selectedSource;
     final sourceLabel = dropdownLookup.labelForSource(sourceValue);
 
-    final quoteFields = _quoteFields(const {});
+    final quoteFields = isAdmin ? _quoteFields(const {}) : const <String, Object?>{};
     final pendingId = _pendingCreateEnquiryId ??= firestoreService.newEnquiryId();
 
     final enquiryId = await firestoreService.createEnquiry(
@@ -741,7 +745,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       totalCost: totalCost,
       advancePaid: advancePaid,
       paymentStatus: paymentStatusValue,
-      assignedTo: _selectedAssignedTo,
+      assignedTo: assignedTo,
       statusValue: statusValue,
       statusLabel: statusLabel,
       eventTypeLabel: eventTypeLabel,
@@ -785,13 +789,13 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     }
 
     // Record audit trail for assignment if assigned
-    if (_selectedAssignedTo != null) {
+    if (assignedTo != null) {
       final auditService = ref.read(auditServiceProvider);
       await auditService.recordChange(
         enquiryId: enquiryId,
         fieldChanged: 'assignedTo',
         oldValue: null,
-        newValue: _selectedAssignedTo!,
+        newValue: assignedTo,
       );
     }
 
@@ -1158,7 +1162,8 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       },
     );
 
-    final quoteFields = w(EnquiryEditField.quote)
+    final isAdminSave = ref.read(isAdminProvider);
+    final quoteFields = isAdminSave && w(EnquiryEditField.quote)
         ? _quoteFields(oldEnquiryData)
         : const <String, Object?>{};
 
@@ -1250,12 +1255,10 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       if (reopening)
         for (final field in EnquiryStageFields.lostOnlyFields) field: FieldValue.delete(),
       if (lostChoice != null) ...lostChoice.toFields(),
-      ...quoteFields,
-      // Financial fields are admin-only in the rules: written only when the amounts
-      // actually change, so a staff save that leaves them untouched isn't denied.
-      // A null payment status (no total) clears paymentStatus*.
-      ...amountFields,
-      if (assigneeWrite) 'assignedTo': _selectedAssignedTo,
+      if (isAdminSave) ...quoteFields,
+      // Financial / assignee are admin-only; staff edit form never writes them.
+      if (isAdminSave) ...amountFields,
+      if (isAdminSave && assigneeWrite) 'assignedTo': _selectedAssignedTo,
       if (imagesWritten)
         if (imagesEditedLocally)
           ...imageLists

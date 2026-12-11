@@ -198,17 +198,120 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
       await assertFails(firestore.collection('enquiries').doc('enquiry-assigned-to-staff').delete());
     });
 
-    test('❌ Staff cannot create enquiries', async () => {
+    test('✅ Staff can create a self-assigned New enquiry (no money)', async () => {
+      const staffContext = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' });
+      const firestore = staffContext.firestore();
+
+      await assertSucceeds(
+        firestore.collection('enquiries').doc('staff-created-ok').set({
+          customerName: 'Walk-in Customer',
+          customerPhone: '9876543210',
+          eventType: 'Wedding',
+          eventTypeValue: 'Wedding',
+          eventDate: new Date(),
+          statusValue: 'new',
+          statusLabel: 'New',
+          priority: 'medium',
+          priorityValue: 'medium',
+          source: 'walk_in',
+          sourceValue: 'walk_in',
+          assignedTo: STAFF_UID,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          createdBy: STAFF_UID,
+        })
+      );
+    });
+
+    test('❌ Staff cannot create assigned to someone else', async () => {
       const staffContext = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' });
       const firestore = staffContext.firestore();
 
       await assertFails(
-        firestore.collection('enquiries').add({
-          customerName: 'New Customer',
+        firestore.collection('enquiries').doc('staff-created-other').set({
+          customerName: 'Other Assignee',
           eventType: 'Wedding',
           eventDate: new Date(),
+          statusValue: 'new',
+          assignedTo: OTHER_STAFF_UID,
           createdAt: new Date(),
           createdBy: STAFF_UID,
+        })
+      );
+    });
+
+    test('❌ Staff cannot create with money fields', async () => {
+      const staffContext = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' });
+      const firestore = staffContext.firestore();
+
+      await assertFails(
+        firestore.collection('enquiries').doc('staff-created-money').set({
+          customerName: 'Money Customer',
+          eventType: 'Wedding',
+          eventDate: new Date(),
+          statusValue: 'new',
+          assignedTo: STAFF_UID,
+          createdAt: new Date(),
+          createdBy: STAFF_UID,
+          totalCost: 50000,
+        })
+      );
+    });
+
+    test('❌ Staff cannot create with status other than new', async () => {
+      const staffContext = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' });
+      const firestore = staffContext.firestore();
+
+      await assertFails(
+        firestore.collection('enquiries').doc('staff-created-approved').set({
+          customerName: 'Approved Customer',
+          eventType: 'Wedding',
+          eventDate: new Date(),
+          statusValue: 'approved',
+          assignedTo: STAFF_UID,
+          createdAt: new Date(),
+          createdBy: STAFF_UID,
+        })
+      );
+    });
+
+    test('✅ Staff can edit fields on their own enquiry', async () => {
+      const staffContext = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' });
+      const firestore = staffContext.firestore();
+
+      await assertSucceeds(
+        firestore.collection('enquiries').doc('enquiry-assigned-to-staff').update({
+          customerName: 'Updated By Staff',
+          notes: 'Staff note',
+          whatsappNumber: '9876543210',
+          updatedAt: new Date(),
+          updatedBy: STAFF_UID,
+        })
+      );
+    });
+
+    test('❌ Staff cannot edit an enquiry assigned to someone else', async () => {
+      const staffContext = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' });
+      const firestore = staffContext.firestore();
+
+      await assertFails(
+        firestore.collection('enquiries').doc('enquiry-assigned-to-other').update({
+          customerName: 'Hijack',
+          updatedAt: new Date(),
+          updatedBy: STAFF_UID,
+        })
+      );
+    });
+
+    test('❌ Staff cannot write money on their enquiry', async () => {
+      const staffContext = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' });
+      const firestore = staffContext.firestore();
+
+      await assertFails(
+        firestore.collection('enquiries').doc('enquiry-assigned-to-staff').update({
+          totalCost: 1000,
+          updatedAt: new Date(),
+          updatedBy: STAFF_UID,
         })
       );
     });
