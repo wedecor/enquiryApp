@@ -1,6 +1,7 @@
 import { logger } from "firebase-functions/v2";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { enforceRateLimit, RATE_LIMITS } from "./rateLimit";
 import { EventFunction, eventFunctionsOf, functionLabel, istDayKey } from "./eventFunctions";
 import { IST_OFFSET_MS } from "./istTime";
 import { rawStatusValuesFor } from "./statusVocabulary";
@@ -128,6 +129,7 @@ export const approvedOnDate = onCall<ApprovedOnDateRequest, Promise<ApprovedOnDa
       unauthenticatedMessage: "Must be signed in to check bookings",
     });
     const callerUid = caller.uid;
+    await enforceRateLimit(db, callerUid, "approvedOnDate", RATE_LIMITS.approvedOnDate);
 
     const input = (request.data ?? {}) as Partial<ApprovedOnDateRequest>;
     let rawDates: unknown[];

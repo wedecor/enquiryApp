@@ -1,6 +1,7 @@
 import { logger } from "firebase-functions/v2";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getFirestore } from "firebase-admin/firestore";
+import { enforceRateLimit, RATE_LIMITS } from "./rateLimit";
 import { canonicalStatus, CanonicalStatus, statusLabel } from "./statusVocabulary";
 import { requireActiveCaller } from "./auth";
 
@@ -219,5 +220,11 @@ export const lookupCustomer = onCall<LookupCustomerRequest, Promise<LookupCustom
     region: "asia-south1",
     enforceAppCheck: false,
   },
-  async (request) => handleLookupCustomer(getFirestore(), request.auth?.uid, request.data),
+  async (request) => {
+    const db = getFirestore();
+    if (request.auth?.uid) {
+      await enforceRateLimit(db, request.auth.uid, "lookupCustomer", RATE_LIMITS.lookupCustomer);
+    }
+    return handleLookupCustomer(db, request.auth?.uid, request.data);
+  },
 );

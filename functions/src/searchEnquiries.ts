@@ -1,6 +1,7 @@
 import { logger } from "firebase-functions/v2";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getFirestore } from "firebase-admin/firestore";
+import { enforceRateLimit, RATE_LIMITS } from "./rateLimit";
 import { requireActiveCaller } from "./auth";
 import { normalizePhone } from "./customers";
 import { canonicalStatus, statusLabel } from "./statusVocabulary";
@@ -154,5 +155,11 @@ export async function handleSearchEnquiries(
 
 export const searchEnquiries = onCall<{ query?: unknown; limit?: unknown }, Promise<SearchEnquiriesResult>>(
   { cors: true, region: "asia-south1", enforceAppCheck: false },
-  async (request) => handleSearchEnquiries(getFirestore(), request.auth?.uid, request.data),
+  async (request) => {
+    const db = getFirestore();
+    if (request.auth?.uid) {
+      await enforceRateLimit(db, request.auth.uid, "searchEnquiries", RATE_LIMITS.searchEnquiries);
+    }
+    return handleSearchEnquiries(db, request.auth?.uid, request.data);
+  },
 );

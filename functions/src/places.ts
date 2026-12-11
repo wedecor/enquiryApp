@@ -2,6 +2,7 @@ import { logger } from "firebase-functions/v2";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import { getFirestore } from "firebase-admin/firestore";
+import { enforceRateLimit, RATE_LIMITS } from "./rateLimit";
 import { requireActiveCaller } from "./auth";
 import {
   buildAutocompleteBody,
@@ -143,6 +144,7 @@ export const placesAutocomplete = onCall<PlacesAutocompleteRequest, Promise<Plac
     // inactive (or unknown) account must never reach it. The check is cached per
     // instance (ACTIVE_USER_TTL_MS), so typing costs one user read at most.
     const uid = await requireActiveUser(request.auth.uid);
+    await enforceRateLimit(getFirestore(), uid, "placesAutocomplete", RATE_LIMITS.placesAutocomplete);
     const json = await placesFetch(
       `${PLACES_BASE}/places:autocomplete`,
       {
@@ -179,6 +181,7 @@ export const placeDetails = onCall<PlaceDetailsRequest, Promise<PlaceDetailsResu
       throw new HttpsError("invalid-argument", "sessionToken is required");
     }
     const key = apiKeyOrThrow();
+    await enforceRateLimit(getFirestore(), uid, "placeDetails", RATE_LIMITS.placeDetails);
 
     const url =
       `${PLACES_BASE}/places/${encodeURIComponent(data.placeId)}` +

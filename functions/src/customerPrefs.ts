@@ -1,6 +1,7 @@
 import { logger } from "firebase-functions/v2";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import { enforceRateLimit, RATE_LIMITS } from "./rateLimit";
 import { normalizePhone } from "./customers";
 import { requireActiveCaller } from "./auth";
 import { skipPendingReminders, unskipReminders } from "./skipReminders";
@@ -65,5 +66,11 @@ export async function handleSetReengagementPref(
 
 export const setReengagementPref = onCall<SetReengagementPrefRequest>(
   { cors: true, region: "asia-south1", enforceAppCheck: false },
-  async (request) => handleSetReengagementPref(getFirestore(), request.auth?.uid, request.data ?? {}),
+  async (request) => {
+    const db = getFirestore();
+    if (request.auth?.uid) {
+      await enforceRateLimit(db, request.auth.uid, "setReengagementPref", RATE_LIMITS.setReengagementPref);
+    }
+    return handleSetReengagementPref(db, request.auth?.uid, request.data ?? {});
+  },
 );

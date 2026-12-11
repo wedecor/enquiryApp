@@ -3,6 +3,7 @@ import { logger } from "firebase-functions/v2";
 import { onRequest } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
+import { clientIp, consumeRateLimit, RATE_LIMITS } from "./rateLimit";
 import { normalizePhone } from "./customers";
 import { IST_OFFSET_MS, istDayStart, istShortDate } from "./istTime";
 import { notificationExpireAt } from "./notificationTtl";
@@ -483,11 +484,19 @@ export const websiteLead = onRequest(
       res.status(405).json({ ok: false, error: "method not allowed" });
       return;
     }
+    const db = getFirestore();
+    // Before the secret check, so the secret can't be guessed at speed either.
+    const ip = clientIp(req.headers["x-forwarded-for"], req.ip);
+    if (!(await consumeRateLimit(db, `ip:${ip}`, "websiteLead", RATE_LIMITS.websiteLead))) {
+      logger.warn("websiteLead: rate limited", { ip });
+      res.status(429).json({ ok: false, error: "too many requests" });
+      return;
+    }
     if (!secretMatches(req.get("x-lead-secret"), WEBSITE_LEAD_SECRET.value())) {
       res.status(401).json({ ok: false, error: "unauthorized" });
       return;
     }
-    const result = await handleWebsiteLead(getFirestore(), (req.body ?? {}) as WebsiteLeadPayload);
+    const result = await handleWebsiteLead(db, (req.body ?? {}) as WebsiteLeadPayload);
     res.status(result.status).json(result.json);
   },
 );

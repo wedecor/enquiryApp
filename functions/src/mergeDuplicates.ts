@@ -1,6 +1,7 @@
 import { logger } from "firebase-functions/v2";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { enforceRateLimit, RATE_LIMITS } from "./rateLimit";
 import { requireActiveAdmin } from "./auth";
 import { normalizePhone } from "./customers";
 import { eventFunctionsOf, functionLabel, istDayKey, mainFunctionOf, type EventFunction } from "./eventFunctions";
@@ -601,6 +602,7 @@ export const mergeDuplicateEnquiry = onCall<{ sourceId?: unknown; targetId?: unk
   async (request) => {
     const db = getFirestore();
     const caller = await requireActiveAdmin(db, request.auth?.uid);
+    await enforceRateLimit(db, caller.uid, "mergeDuplicateEnquiry", RATE_LIMITS.mergeDuplicateEnquiry);
     const sourceId = typeof request.data?.sourceId === "string" ? request.data.sourceId.trim() : "";
     const targetId = typeof request.data?.targetId === "string" ? request.data.targetId.trim() : "";
     const token = request.auth?.token as { email?: string } | undefined;

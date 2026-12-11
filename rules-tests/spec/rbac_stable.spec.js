@@ -1242,6 +1242,23 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
     });
   });
 
+  describe('⏱️ rate_limits (server-only)', () => {
+    test('❌ No client can read or write rate-limit counters', async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context.firestore().collection('rate_limits').doc(`${STAFF_UID}_searchEnquiries`).set({ count: 60 });
+      });
+      for (const [uid, role] of [[STAFF_UID, 'staff'], [ADMIN_UID, 'admin']]) {
+        const db = testEnv.authenticatedContext(uid, { role }).firestore();
+        const own = db.collection('rate_limits').doc(`${uid}_searchEnquiries`);
+        await assertFails(own.get());
+        await assertFails(db.collection('rate_limits').get());
+        await assertFails(own.set({ count: 0 }));
+        await assertFails(db.collection('rate_limits').doc(`${STAFF_UID}_searchEnquiries`).delete());
+      }
+      await assertFails(testEnv.unauthenticatedContext().firestore().collection('rate_limits').get());
+    });
+  });
+
   describe('🚫 Inactive users', () => {
     test('✅ Inactive user can still read their own profile (Access disabled screen)', async () => {
       const firestore = testEnv.authenticatedContext(INACTIVE_STAFF_UID, { role: 'staff' }).firestore();

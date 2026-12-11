@@ -598,5 +598,11 @@ service cloud.firestore {
       allow read, create, delete: if isAdmin();
       allow update: if false;
     }
+
+    // Callable rate-limit counters (functions/src/rateLimit.ts). Server-only;
+    // a TTL policy on rate_limits.expireAt removes old windows.
+    match /rate_limits/{id} {
+      allow read, write: if false;
+    }
   }
 }

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/logging/logger.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens.dart';
+import '../../../../core/utils/callable_errors.dart';
 import '../../../../core/utils/name_case.dart';
 import '../../../../ui/components/glass_dialog.dart';
 import '../../../../ui/primitives/primitives.dart';
@@ -269,8 +270,8 @@ class _InviteUserDialogState extends ConsumerState<InviteUserDialog> {
           return 'Please sign in again and try.';
         case 'deadline-exceeded':
           return 'Request timed out. Please check your connection and try again.';
-        case 'resource-exhausted':
-          return 'Server is busy. Please try again in a moment.';
+        case rateLimitedCode:
+          return rateLimitMessage(e) ?? rateLimitedFallbackMessage;
       }
       final message = e.message;
       if (message != null && message.isNotEmpty) {

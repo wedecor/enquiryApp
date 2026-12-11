@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/contacts/contact_launcher.dart';
 import '../../../core/logging/logger.dart';
 import '../../../core/providers/role_provider.dart';
+import '../../../core/utils/callable_errors.dart';
 import '../../../shared/models/user_model.dart';
 import '../../../shared/widgets/confirmation_dialog.dart';
 import '../../enquiries/presentation/screens/enquiry_details_screen.dart';
@@ -284,7 +285,7 @@ class ReengagementActions {
       if (context.mounted) _snack(context, 'Reminders turned off for ${reminder.customerName}');
     } catch (e) {
       Log.w('Reminder opt-out failed', data: {'error': e.toString()});
-      if (context.mounted) _snack(context, 'Could not update the reminder');
+      if (context.mounted) _snack(context, rateLimitMessage(e) ?? 'Could not update the reminder');
     }
   }
 

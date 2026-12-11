@@ -4,6 +4,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/logging/logger.dart';
+import '../../../core/utils/callable_errors.dart';
 
 /// Minimum query length before the server search runs (the local filter covers shorter ones).
 const int kServerSearchMinChars = 3;
@@ -102,6 +103,7 @@ final serverEnquirySearchProvider = FutureProvider.autoDispose
         return await ref.read(enquirySearchServiceProvider).search(query);
       } catch (e) {
         Log.w('EnquirySearchService: search failed', data: {'error': e.toString()});
+        showRateLimitSnackBar(e);
         return const [];
       }
     });
