@@ -439,7 +439,9 @@ export async function handleWebsiteLead(
 
   if (options.enforceRateLimit) {
     if (!(await consumeWebsiteLeadRateLimits(db, parsed, now))) {
-      logger.warn("websiteLead: rate limited", { key: websiteLeadIdentityKey(parsed) });
+      logger.warn("websiteLead: rate limited", {
+        identityBucket: websiteLeadIdentityKey(parsed),
+      });
       return { status: 429, json: { ok: false, error: "too many requests" } };
     }
   }
