@@ -185,6 +185,22 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
     ).showSnackBar(SnackBar(content: Text('Saved as template for $_eventTypeValue')));
   }
 
+  Future<void> _onReorder(List<ChecklistItem> items, int oldIndex, int newIndex) async {
+    final uid = _uid;
+    if (uid == null || !widget.canEdit) return;
+    if (newIndex > oldIndex) newIndex -= 1;
+    final reordered = [...items];
+    final moved = reordered.removeAt(oldIndex);
+    reordered.insert(newIndex, moved);
+    await ref
+        .read(checklistRepositoryProvider)
+        .reorder(
+          enquiryId: widget.enquiryId,
+          orderedIds: reordered.map((e) => e.id).toList(),
+          uid: uid,
+        );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_isBooking) return const SizedBox.shrink();
@@ -277,21 +293,37 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
                 ),
               ],
               const SizedBox(height: AppTokens.space3),
-              for (final item in items)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('${item.name}${item.qty > 1 ? ' ×${item.qty}' : ''}'),
-                  subtitle: item.note != null && item.note!.isNotEmpty ? Text(item.note!) : null,
-                  trailing: Chip(
-                    label: Text(_labelFor(item.status)),
-                    visualDensity: VisualDensity.compact,
-                    backgroundColor: item.status.isUnreturned && _eventDayPassed
-                        ? theme.colorScheme.errorContainer
-                        : null,
+              if (widget.canEdit)
+                ReorderableListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  buildDefaultDragHandles: false,
+                  itemCount: items.length,
+                  onReorder: (oldIndex, newIndex) => _onReorder(items, oldIndex, newIndex),
+                  itemBuilder: (context, index) {
+                    final item = items[index];
+                    return ReorderableDelayedDragStartListener(
+                      key: ValueKey(item.id),
+                      index: index,
+                      child: _ChecklistTile(
+                        item: item,
+                        statusLabel: _labelFor(item.status),
+                        highlightUnreturned: item.status.isUnreturned && _eventDayPassed,
+                        onTap: () => _cycle(item),
+                        onLongPress: () => _pickStatus(item),
+                        dragHandle: true,
+                      ),
+                    );
+                  },
+                )
+              else
+                for (final item in items)
+                  _ChecklistTile(
+                    key: ValueKey(item.id),
+                    item: item,
+                    statusLabel: _labelFor(item.status),
+                    highlightUnreturned: item.status.isUnreturned && _eventDayPassed,
                   ),
-                  onTap: widget.canEdit ? () => _cycle(item) : null,
-                  onLongPress: widget.canEdit ? () => _pickStatus(item) : null,
-                ),
               if (widget.userRole == UserRole.admin) ...[
                 const SizedBox(height: AppTokens.space2),
                 TextButton.icon(
@@ -304,6 +336,45 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
           ],
         );
       },
+    );
+  }
+}
+
+class _ChecklistTile extends StatelessWidget {
+  const _ChecklistTile({
+    super.key,
+    required this.item,
+    required this.statusLabel,
+    this.highlightUnreturned = false,
+    this.onTap,
+    this.onLongPress,
+    this.dragHandle = false,
+  });
+
+  final ChecklistItem item;
+  final String statusLabel;
+  final bool highlightUnreturned;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final bool dragHandle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: dragHandle
+          ? Icon(Icons.drag_handle, color: theme.colorScheme.onSurfaceVariant)
+          : null,
+      title: Text('${item.name}${item.qty > 1 ? ' ×${item.qty}' : ''}'),
+      subtitle: item.note != null && item.note!.isNotEmpty ? Text(item.note!) : null,
+      trailing: Chip(
+        label: Text(statusLabel),
+        visualDensity: VisualDensity.compact,
+        backgroundColor: highlightUnreturned ? theme.colorScheme.errorContainer : null,
+      ),
+      onTap: onTap,
+      onLongPress: onLongPress,
     );
   }
 }
