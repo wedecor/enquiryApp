@@ -419,30 +419,64 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
     });
 
     test('✅ Old updateStatus payload (new → in_talks) still succeeds for assignee', async () => {
-      const { serverTimestamp, deleteField } = require('firebase/firestore');
+      const firebase = require('firebase/compat/app').default;
+      require('firebase/compat/firestore');
+      const FV = firebase.firestore.FieldValue;
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context.firestore().collection('enquiries').doc('old-staff-status').set({
+          customerName: 'Status Legacy',
+          eventType: 'Wedding',
+          eventDate: new Date('2026-12-01'),
+          eventLocation: 'JP Nagar',
+          statusValue: 'new',
+          statusLabel: 'New',
+          eventStatus: 'new',
+          status: 'new',
+          status_slug: 'new',
+          assignedTo: STAFF_UID,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          createdBy: ADMIN_UID,
+        });
+      });
       const firestore = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
       await assertSucceeds(
-        firestore.collection('enquiries').doc('enquiry-assigned-to-staff').update({
+        firestore.collection('enquiries').doc('old-staff-status').update({
           statusValue: 'in_talks',
           statusLabel: 'In Talks',
-          statusUpdatedAt: serverTimestamp(),
+          statusUpdatedAt: FV.serverTimestamp(),
           statusUpdatedBy: STAFF_UID,
-          updatedAt: serverTimestamp(),
+          updatedAt: FV.serverTimestamp(),
           updatedBy: STAFF_UID,
-          eventStatus: deleteField(),
-          status: deleteField(),
-          status_slug: deleteField(),
-          inTalksAt: serverTimestamp(),
+          eventStatus: FV.delete(),
+          status: FV.delete(),
+          status_slug: FV.delete(),
+          inTalksAt: FV.serverTimestamp(),
         })
       );
     });
 
     test('✅ Old EventFunctionsService.updateFields shape still succeeds for assignee', async () => {
-      const { serverTimestamp } = require('firebase/firestore');
+      const firebase = require('firebase/compat/app').default;
+      require('firebase/compat/firestore');
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context.firestore().collection('enquiries').doc('old-staff-functions').set({
+          customerName: 'John Doe',
+          customerPhone: '9876543210',
+          eventType: 'Wedding',
+          eventDate: new Date('2026-12-01'),
+          eventLocation: 'Hall',
+          statusValue: 'in_talks',
+          assignedTo: STAFF_UID,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          createdBy: ADMIN_UID,
+        });
+      });
       const firestore = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
       const day = new Date('2026-12-25T12:00:00Z');
       await assertSucceeds(
-        firestore.collection('enquiries').doc('enquiry-assigned-to-staff').update({
+        firestore.collection('enquiries').doc('old-staff-functions').update({
           functions: [
             {
               id: 'f1',
@@ -464,15 +498,26 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
           phoneNormalized: '9876543210',
           textIndex: ['john', 'doe', 'wedding'],
           updatedBy: STAFF_UID,
-          updatedAt: serverTimestamp(),
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
         })
       );
     });
 
     test('✅ Old follow-up complete payload still succeeds for assignee', async () => {
-      const { serverTimestamp, increment } = require('firebase/firestore');
+      const firebase = require('firebase/compat/app').default;
+      require('firebase/compat/firestore');
+      const FV = firebase.firestore.FieldValue;
       await testEnv.withSecurityRulesDisabled(async (context) => {
-        await context.firestore().collection('enquiries').doc('enquiry-assigned-to-staff').update({
+        await context.firestore().collection('enquiries').doc('old-staff-followup').set({
+          customerName: 'Follow Legacy',
+          eventType: 'Wedding',
+          eventDate: new Date('2026-12-01'),
+          eventLocation: 'JP Nagar',
+          statusValue: 'in_talks',
+          assignedTo: STAFF_UID,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          createdBy: ADMIN_UID,
           followUpDueAt: new Date('2026-12-12'),
           followUpSeq: 1,
           followUpReason: 'callback',
@@ -481,13 +526,13 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
       });
       const firestore = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
       await assertSucceeds(
-        firestore.collection('enquiries').doc('enquiry-assigned-to-staff').update({
+        firestore.collection('enquiries').doc('old-staff-followup').update({
           followUpDueAt: null,
-          followUpSeq: increment(1),
+          followUpSeq: FV.increment(1),
           followUpNotifiedStage: null,
-          followUpLastCompletedAt: serverTimestamp(),
+          followUpLastCompletedAt: FV.serverTimestamp(),
           followUpLastCompletedBy: STAFF_UID,
-          updatedAt: serverTimestamp(),
+          updatedAt: FV.serverTimestamp(),
           updatedBy: STAFF_UID,
         })
       );
