@@ -2,6 +2,73 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:we_decor_enquiries/features/dashboard/presentation/widgets/dashboard_enquiry_utils.dart';
 
 void main() {
+  group('unreturnedBadgeCount', () {
+    final now = DateTime.utc(2026, 12, 15, 6); // after Dec 11 IST
+
+    test('shows badge when checklistOut > 0 and last event day passed', () {
+      expect(
+        unreturnedBadgeCount({'eventDate': DateTime(2026, 12, 11), 'checklistOut': 3}, now),
+        3,
+      );
+    });
+
+    test('hides badge while event day is today or future', () {
+      expect(
+        unreturnedBadgeCount({'eventDate': DateTime(2026, 12, 15), 'checklistOut': 2}, now),
+        0,
+      );
+      expect(
+        unreturnedBadgeCount({'eventDate': DateTime(2026, 12, 20), 'checklistOut': 2}, now),
+        0,
+      );
+    });
+
+    test('falls back to legacy checklistUnreturned', () {
+      expect(
+        unreturnedBadgeCount({'eventDate': DateTime(2026, 12, 1), 'checklistUnreturned': 4}, now),
+        4,
+      );
+    });
+
+    test('uses last function day for multi-function bookings', () {
+      expect(
+        unreturnedBadgeCount({
+          'eventDate': DateTime(2026, 12, 14),
+          'functions': [
+            {
+              'id': 'a',
+              'eventType': 'haldi',
+              'eventTypeLabel': 'Haldi',
+              'date': DateTime(2026, 12, 10),
+            },
+            {
+              'id': 'b',
+              'eventType': 'wedding',
+              'eventTypeLabel': 'Wedding',
+              'date': DateTime(2026, 12, 14),
+            },
+          ],
+          'checklistOut': 1,
+        }, now),
+        1,
+      );
+      expect(
+        unreturnedBadgeCount({
+          'functions': [
+            {
+              'id': 'a',
+              'eventType': 'haldi',
+              'eventTypeLabel': 'Haldi',
+              'date': DateTime(2026, 12, 16),
+            },
+          ],
+          'checklistOut': 1,
+        }, now),
+        0,
+      );
+    });
+  });
+
   group('formatDateLabel', () {
     test('returns dash for epoch fallback dates', () {
       expect(formatDateLabel(DateTime.fromMillisecondsSinceEpoch(0)), '—');

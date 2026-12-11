@@ -2987,6 +2987,7 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
       await assertFails(
         adminDb.collection('enquiries').doc('booking-counters').update({
           checklistDone: 2,
+          checklistOut: 1,
           updatedAt: FV().serverTimestamp(),
           updatedBy: ADMIN_UID,
         })

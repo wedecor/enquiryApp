@@ -194,7 +194,11 @@ service cloud.firestore {
 
     // Stamped by onChecklistWritten — clients must never set these.
     function checklistServerOnlyFields() {
-      return ['checklistTotal', 'checklistDone', 'checklistUnreturned', 'checklistCountersUpdatedAt'];
+      return [
+        'checklistTotal', 'checklistDone', 'checklistOut',
+        // Legacy stamp (pre-checklistOut); still server-only if present.
+        'checklistUnreturned', 'checklistCountersUpdatedAt'
+      ];
     }
 
     function isNotWritingChecklistCounters() {
