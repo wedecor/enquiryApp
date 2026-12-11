@@ -22,8 +22,13 @@ export const RATE_LIMITS = {
   setReengagementPref: { max: 30, windowSec: 60 },
   /** Shared by inviteUser and adminUpdateUser. */
   userAdmin: { max: 20, windowSec: 60 },
-  /** Per client IP (unauthenticated webhook). */
-  websiteLead: { max: 20, windowSec: 600 },
+  /**
+   * Website lead webhook (server-to-server): per lead phoneNormalized, or email
+   * when there is no phone. IP is useless — the caller is always the website host.
+   */
+  websiteLead: { max: 5, windowSec: 600 },
+  /** Global safety cap across all website leads (same 10-minute window). */
+  websiteLeadGlobal: { max: 200, windowSec: 600 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 export const RATE_LIMIT_MESSAGE = "Too many requests, try again in a minute";

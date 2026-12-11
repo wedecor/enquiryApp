@@ -23,7 +23,8 @@ describe("rateLimit (pure)", () => {
     assert.deepEqual(RATE_LIMITS.mergeDuplicateEnquiry, { max: 20, windowSec: 60 });
     assert.deepEqual(RATE_LIMITS.setReengagementPref, { max: 30, windowSec: 60 });
     assert.deepEqual(RATE_LIMITS.userAdmin, { max: 20, windowSec: 60 });
-    assert.deepEqual(RATE_LIMITS.websiteLead, { max: 20, windowSec: 600 });
+    assert.deepEqual(RATE_LIMITS.websiteLead, { max: 5, windowSec: 600 });
+    assert.deepEqual(RATE_LIMITS.websiteLeadGlobal, { max: 200, windowSec: 600 });
   });
 
   it("doc ids are {key}_{bucket} with unsafe characters replaced", () => {
