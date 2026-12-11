@@ -362,6 +362,138 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
     });
   });
 
+  /**
+   * Released build 2.0.58+90 (`main`): staff cannot open create or the full edit form
+   * (`canCreateEnquiries` / `canOpenEditForm` were admin-only). Staff still write via
+   * status transitions, functions save, and follow-up complete/reschedule. These tests
+   * use those exact field sets against the NEW rules — no temporary rules relaxation
+   * or forced-update gate was required.
+   */
+  describe('📱 2.0.58+90 staff payloads vs new rules', () => {
+    // Parent fields createEnquiry wrote after EnquiryFinancials.split (money removed).
+    // Old staff UI never called this; if bypassed, assignedTo was typically null.
+    const oldCreateEnquiryParent = (overrides = {}) => ({
+      customerName: 'Legacy Create',
+      customerPhone: '9876543210',
+      eventType: 'Wedding',
+      eventTypeValue: 'Wedding',
+      eventTypeLabel: 'Wedding',
+      eventDate: new Date('2026-12-20'),
+      eventLocation: 'JP Nagar',
+      guestCount: 100,
+      budgetRange: '50k',
+      notes: 'note',
+      description: 'note',
+      statusValue: 'new',
+      statusLabel: 'New',
+      priority: 'medium',
+      priorityValue: 'medium',
+      priorityLabel: 'Medium',
+      source: 'walk_in',
+      sourceValue: 'walk_in',
+      sourceLabel: 'Walk-in',
+      assignedTo: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      createdBy: STAFF_UID,
+      customerNameLower: 'legacy create',
+      phoneNormalized: '9876543210',
+      textIndex: ['legacy', 'create', '9876543210'],
+      ...overrides,
+    });
+
+    test('❌ Old createEnquiry parent (assignedTo null) is denied for staff', async () => {
+      const firestore = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
+      await assertFails(
+        firestore.collection('enquiries').doc('old-staff-create-null').set(oldCreateEnquiryParent())
+      );
+    });
+
+    test('❌ Old createEnquiry parent with money keys is denied for staff', async () => {
+      const firestore = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
+      await assertFails(
+        firestore.collection('enquiries').doc('old-staff-create-money').set(
+          oldCreateEnquiryParent({ assignedTo: STAFF_UID, totalCost: null, advancePaid: null })
+        )
+      );
+    });
+
+    test('✅ Old updateStatus payload (new → in_talks) still succeeds for assignee', async () => {
+      const { serverTimestamp, deleteField } = require('firebase/firestore');
+      const firestore = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
+      await assertSucceeds(
+        firestore.collection('enquiries').doc('enquiry-assigned-to-staff').update({
+          statusValue: 'in_talks',
+          statusLabel: 'In Talks',
+          statusUpdatedAt: serverTimestamp(),
+          statusUpdatedBy: STAFF_UID,
+          updatedAt: serverTimestamp(),
+          updatedBy: STAFF_UID,
+          eventStatus: deleteField(),
+          status: deleteField(),
+          status_slug: deleteField(),
+          inTalksAt: serverTimestamp(),
+        })
+      );
+    });
+
+    test('✅ Old EventFunctionsService.updateFields shape still succeeds for assignee', async () => {
+      const { serverTimestamp } = require('firebase/firestore');
+      const firestore = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
+      const day = new Date('2026-12-25T12:00:00Z');
+      await assertSucceeds(
+        firestore.collection('enquiries').doc('enquiry-assigned-to-staff').update({
+          functions: [
+            {
+              id: 'f1',
+              eventType: 'Wedding',
+              eventTypeLabel: 'Wedding',
+              label: 'Wedding',
+              day,
+              location: 'JP Nagar',
+            },
+          ],
+          functionCount: 1,
+          eventType: 'Wedding',
+          eventTypeValue: 'Wedding',
+          eventTypeLabel: 'Wedding',
+          eventDate: day,
+          eventStartDate: day,
+          eventLocation: 'JP Nagar',
+          customerNameLower: 'john doe',
+          phoneNormalized: '9876543210',
+          textIndex: ['john', 'doe', 'wedding'],
+          updatedBy: STAFF_UID,
+          updatedAt: serverTimestamp(),
+        })
+      );
+    });
+
+    test('✅ Old follow-up complete payload still succeeds for assignee', async () => {
+      const { serverTimestamp, increment } = require('firebase/firestore');
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context.firestore().collection('enquiries').doc('enquiry-assigned-to-staff').update({
+          followUpDueAt: new Date('2026-12-12'),
+          followUpSeq: 1,
+          followUpReason: 'callback',
+          followUpScheduledBy: ADMIN_UID,
+        });
+      });
+      const firestore = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
+      await assertSucceeds(
+        firestore.collection('enquiries').doc('enquiry-assigned-to-staff').update({
+          followUpDueAt: null,
+          followUpSeq: increment(1),
+          followUpNotifiedStage: null,
+          followUpLastCompletedAt: serverTimestamp(),
+          followUpLastCompletedBy: STAFF_UID,
+          updatedAt: serverTimestamp(),
+          updatedBy: STAFF_UID,
+        })
+      );
+    });
+  });
+
   describe('🔀 Staff Status Transitions', () => {
     const seedStatus = async (id, statusValue, assignedTo = STAFF_UID) => {
       await testEnv.withSecurityRulesDisabled(async (context) => {
