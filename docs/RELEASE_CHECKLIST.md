@@ -188,6 +188,32 @@ aapt dump badging build/app/outputs/flutter-apk/app-release.apk | grep -i activi
 - In-app feedback mechanisms
 - Support ticket trends
 
+## Backups
+
+Daily Firestore backups (7-day retention). Run once per project (idempotent):
+
+```bash
+bash scripts/setup_firestore_backup.sh          # uses .firebaserc default or wedecorenquries
+bash scripts/setup_firestore_backup.sh <project> # optional override
+```
+
+List schedules / backups:
+
+```bash
+gcloud firestore backups schedules list --database='(default)'
+gcloud firestore backups list --database='(default)'
+```
+
+Restore from a backup (creates a **new** database; does not overwrite `(default)` in place):
+
+```bash
+gcloud firestore databases restore \
+  --source-backup=projects/PROJECT/locations/LOCATION/backups/BACKUP_ID \
+  --destination-database=restored-YYYYMMDD
+```
+
+Then export/import or point a staging app at `restored-YYYYMMDD` as needed. Confirm the backup id from `gcloud firestore backups list` before restoring.
+
 ## Emergency Procedures
 
 ### Rollback Release
