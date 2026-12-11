@@ -162,10 +162,9 @@ class ContactButtons extends ConsumerWidget {
   Future<void> _handleMarkContacted(BuildContext context, WidgetRef ref) async {
     final id = enquiryId?.trim();
     if (id == null || id.isEmpty) return;
-    final ok = await ref.read(contactLogServiceProvider).record(
-          enquiryId: id,
-          type: ContactType.manual,
-        );
+    final ok = await ref
+        .read(contactLogServiceProvider)
+        .record(enquiryId: id, type: ContactType.manual);
     if (!context.mounted) return;
     _showErrorSnackBar(
       context,

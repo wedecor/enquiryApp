@@ -69,7 +69,7 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [contactLauncherProvider.overrideWith((ref) => mockContactLauncher)],
-            child: MaterialApp(
+            child: const MaterialApp(
               home: Scaffold(
                 body: ContactButtons(
                   customerPhone: null,

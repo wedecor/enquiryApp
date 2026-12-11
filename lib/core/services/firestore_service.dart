@@ -291,6 +291,7 @@ class FirestoreService {
     List<EventFunction>? functions,
     String? enquiryId,
     Map<String, dynamic>? extraFinancialFields,
+
     /// When true, stamps first/last contact and writes a `contacts` entry (type call).
     /// Status stays New — does not promote. Used for "Already spoke to the customer".
     bool alreadySpokeToCustomer = false,
