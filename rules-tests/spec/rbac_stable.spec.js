@@ -1124,12 +1124,12 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
   });
 
   describe('🕘 Enquiry history (append-only)', () => {
-    const history = (uid, role) =>
+    const history = (uid, role, enquiryId = 'enquiry-assigned-to-staff') =>
       testEnv
         .authenticatedContext(uid, { role })
         .firestore()
         .collection('enquiries')
-        .doc('enquiry-assigned-to-staff')
+        .doc(enquiryId)
         .collection('history');
 
     const entry = (userId) => ({
@@ -1164,6 +1164,60 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
       await assertFails(history(STAFF_UID, 'staff').doc(id).update({ new_value: 'approved' }));
       await assertFails(history(ADMIN_UID, 'admin').doc(id).update({ new_value: 'approved' }));
       await assertFails(history(STAFF_UID, 'staff').doc(id).delete());
+    });
+
+    test('✅ Assigned staff can get and list history of their enquiry', async () => {
+      let id;
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const ref = await context
+          .firestore()
+          .collection('enquiries')
+          .doc('enquiry-assigned-to-staff')
+          .collection('history')
+          .add(entry(STAFF_UID));
+        id = ref.id;
+      });
+      const col = history(STAFF_UID, 'staff');
+      await assertSucceeds(col.doc(id).get());
+      await assertSucceeds(col.get());
+    });
+
+    test('❌ Staff cannot get or list history of someone else\'s enquiry', async () => {
+      let id;
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const ref = await context
+          .firestore()
+          .collection('enquiries')
+          .doc('enquiry-assigned-to-other')
+          .collection('history')
+          .add(entry(OTHER_STAFF_UID));
+        id = ref.id;
+      });
+      const col = history(STAFF_UID, 'staff', 'enquiry-assigned-to-other');
+      await assertFails(col.doc(id).get());
+      await assertFails(col.get());
+    });
+
+    test('✅ Admin can get and list history of any enquiry', async () => {
+      let ownId;
+      let otherId;
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore();
+        ownId = (
+          await db.collection('enquiries').doc('enquiry-assigned-to-staff').collection('history').add(entry(STAFF_UID))
+        ).id;
+        otherId = (
+          await db
+            .collection('enquiries')
+            .doc('enquiry-assigned-to-other')
+            .collection('history')
+            .add(entry(OTHER_STAFF_UID))
+        ).id;
+      });
+      await assertSucceeds(history(ADMIN_UID, 'admin').doc(ownId).get());
+      await assertSucceeds(history(ADMIN_UID, 'admin').get());
+      await assertSucceeds(history(ADMIN_UID, 'admin', 'enquiry-assigned-to-other').doc(otherId).get());
+      await assertSucceeds(history(ADMIN_UID, 'admin', 'enquiry-assigned-to-other').get());
     });
   });
 
@@ -1836,6 +1890,64 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
       });
       await assertFails(contacts(ADMIN_UID, 'admin', 'enquiry-assigned-to-staff').doc(id).update({ type: 'whatsapp' }));
       await assertFails(contacts(ADMIN_UID, 'admin', 'enquiry-assigned-to-staff').doc(id).delete());
+    });
+
+    test('✅ Assigned staff can get and list contacts of their enquiry', async () => {
+      let id;
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const ref = await context
+          .firestore()
+          .collection('enquiries')
+          .doc('enquiry-assigned-to-staff')
+          .collection('contacts')
+          .add({ type: 'call', at: new Date(), by: STAFF_UID });
+        id = ref.id;
+      });
+      const col = contacts(STAFF_UID, 'staff', 'enquiry-assigned-to-staff');
+      await assertSucceeds(col.doc(id).get());
+      await assertSucceeds(col.get());
+    });
+
+    test('❌ Staff cannot get or list contacts of someone else\'s enquiry', async () => {
+      let id;
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const ref = await context
+          .firestore()
+          .collection('enquiries')
+          .doc('enquiry-assigned-to-other')
+          .collection('contacts')
+          .add({ type: 'call', at: new Date(), by: OTHER_STAFF_UID });
+        id = ref.id;
+      });
+      const col = contacts(STAFF_UID, 'staff', 'enquiry-assigned-to-other');
+      await assertFails(col.doc(id).get());
+      await assertFails(col.get());
+    });
+
+    test('✅ Admin can get and list contacts of any enquiry', async () => {
+      let ownId;
+      let otherId;
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore();
+        ownId = (
+          await db
+            .collection('enquiries')
+            .doc('enquiry-assigned-to-staff')
+            .collection('contacts')
+            .add({ type: 'call', at: new Date(), by: STAFF_UID })
+        ).id;
+        otherId = (
+          await db
+            .collection('enquiries')
+            .doc('enquiry-assigned-to-other')
+            .collection('contacts')
+            .add({ type: 'whatsapp', at: new Date(), by: OTHER_STAFF_UID })
+        ).id;
+      });
+      await assertSucceeds(contacts(ADMIN_UID, 'admin', 'enquiry-assigned-to-staff').doc(ownId).get());
+      await assertSucceeds(contacts(ADMIN_UID, 'admin', 'enquiry-assigned-to-staff').get());
+      await assertSucceeds(contacts(ADMIN_UID, 'admin', 'enquiry-assigned-to-other').doc(otherId).get());
+      await assertSucceeds(contacts(ADMIN_UID, 'admin', 'enquiry-assigned-to-other').get());
     });
 
     test('✅ Assigned staff can update contact counters on the enquiry', async () => {

@@ -518,9 +518,16 @@ service cloud.firestore {
           && isValidHistoryValue(request.resource.data.get('new_value', null));
       }
 
-      // After-image of the parent enquiry (batch-safe): a contact/history create in the
-      // same batch as a new enquiry must see assignedTo from the pending parent write.
-      // get() would read pre-write state and deny when the parent does not exist yet.
+      // Pre-write parent assignee (for reads — no pending write on a get/list).
+      function isAssignedStaff() {
+        return isStaff()
+          && get(/databases/$(database)/documents/enquiries/$(id)).data.assignedTo
+            == request.auth.uid;
+      }
+
+      // After-image of the parent enquiry (batch-safe creates only): a contact/history
+      // create in the same batch as a new enquiry must see assignedTo from the pending
+      // parent write. get() would read pre-write state and deny when the parent is new.
       function isAssignedStaffAfter() {
         return isStaff()
           && getAfter(/databases/$(database)/documents/enquiries/$(id)).data.assignedTo
@@ -528,7 +535,7 @@ service cloud.firestore {
       }
 
       match /history/{historyId} {
-        allow read: if isAdmin() || isAssignedStaffAfter();
+        allow read: if isAdmin() || isAssignedStaff();
         allow create: if (isAdmin() || isAssignedStaffAfter())
           && isValidHistoryEntry()
           && !isMoneyHistoryField(request.resource.data.field_changed);
@@ -555,7 +562,7 @@ service cloud.firestore {
 
       // Contact log (calls / WhatsApp made from the app) — append-only.
       match /contacts/{contactId} {
-        allow read: if isAdmin() || isAssignedStaffAfter();
+        allow read: if isAdmin() || isAssignedStaff();
         allow create: if (isAdmin() || isAssignedStaffAfter())
           && request.resource.data.keys().hasOnly(['type', 'at', 'by'])
           && request.resource.data.by == request.auth.uid
