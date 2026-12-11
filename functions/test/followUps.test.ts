@@ -220,7 +220,7 @@ describe("daily follow-up reminders (emulator)", { skip: !hasEmulator }, () => {
     assert.equal(stats.matched, 0);
   });
 
-  it("does not push past-event rows", async () => {
+  it("does not push past-event rows (all function days before today)", async () => {
     await ref("e1").set(
       enquiry({
         statusValue: "in_talks",

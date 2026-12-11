@@ -804,9 +804,46 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
       ['new', 'completed'],
       ['cancelled', 'in_talks'],
       ['quote_sent', 'closed_lost'],
+      ['closed_lost', 'in_talks'],
     ])('✅ Admin can move %s → %s', async (from, to) => {
       await seedStatus('transition-doc', from);
       await assertSucceeds(updateStatus(ADMIN_UID, 'admin', 'transition-doc', to));
+    });
+
+    test('✅ Admin can reopen closed_lost date_passed via normal status change', async () => {
+      const firebase = require('firebase/compat/app').default;
+      require('firebase/compat/firestore');
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context.firestore().collection('enquiries').doc('reopen-date-passed').set({
+          customerName: 'Past Undecided',
+          eventType: 'Wedding',
+          eventDate: new Date('2026-10-01'),
+          eventLocation: 'JP Nagar',
+          statusValue: 'closed_lost',
+          lostReason: 'date_passed',
+          lostReasonNote: null,
+          lostAt: new Date('2026-11-10'),
+          assignedTo: STAFF_UID,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          createdBy: ADMIN_UID,
+        });
+      });
+      await assertSucceeds(
+        testEnv
+          .authenticatedContext(ADMIN_UID, { role: 'admin' })
+          .firestore()
+          .collection('enquiries')
+          .doc('reopen-date-passed')
+          .update({
+            statusValue: 'in_talks',
+            statusUpdatedBy: ADMIN_UID,
+            lostReason: firebase.firestore.FieldValue.delete(),
+            lostReasonNote: firebase.firestore.FieldValue.delete(),
+            lostAt: firebase.firestore.FieldValue.delete(),
+            updatedAt: new Date(),
+          })
+      );
     });
   });
 

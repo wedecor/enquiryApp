@@ -6,7 +6,7 @@ import { applyFollowUpOnWrite } from "../src/followUps";
 import { deriveEnquiryNotificationEvents } from "../src/notifications";
 import { assigneeChanged } from "../src/reassignReminders";
 import { stampFields } from "../src/occasionStamping";
-import { flagPastEventOpenEnquiries } from "../src/autoExpireEnquiries";
+import { runAutoExpire } from "../src/autoExpireEnquiries";
 import { clearEmulator, hasEmulator, seedUsers, testDb } from "./helpers";
 
 /** Item 24: server writes stamp `updatedAt`; triggers ignore updatedAt-only changes. */
@@ -83,15 +83,15 @@ describe("server writes set updatedAt (emulator)", { skip: !hasEmulator }, () =>
     assert.ok((doc.updatedAt as Timestamp).toMillis() > stale.toMillis());
   });
 
-  it("past-event flag stamps updatedAt", async () => {
+  it("auto-close undecided past event stamps updatedAt", async () => {
     const stale = Timestamp.fromDate(ist("2026-10-01T00:00"));
     await ref("p1").set(
       enquiry({ statusValue: "new", eventDate: Timestamp.fromDate(ist("2026-11-01T00:00")), updatedAt: stale }),
     );
-    const flagged = await flagPastEventOpenEnquiries(db, NOW, ["admin1"]);
-    assert.equal(flagged, 1);
+    const res = await runAutoExpire(db, NOW);
+    assert.equal(res.closedUndecided, 1);
     const doc = (await ref("p1").get()).data()!;
-    assert.ok(doc.pastEventReviewAt);
+    assert.equal(doc.statusValue, "closed_lost");
     assert.ok((doc.updatedAt as Timestamp).toMillis() > stale.toMillis());
   });
 });

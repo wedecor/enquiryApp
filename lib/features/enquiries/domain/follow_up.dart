@@ -61,17 +61,16 @@ class FollowUpInfo {
   final bool tracked;
   final DateTime? dueAt;
 
-  /// `auto` | `callback` | `manual` | `past_event`.
+  /// `auto` | `callback` | `manual` (legacy `past_event` ignored — auto-closed).
   final String? reason;
   final String? note;
   final int seq;
   final DateTime? lastCompletedAt;
 
-  /// Every event day has passed while the enquiry is still open (needs review).
+  /// Legacy field; past-event open enquiries are auto-closed (`date_passed`).
   final bool pastEventReview;
 
   bool get isCallback => reason == 'callback';
-  bool get isPastEvent => reason == 'past_event' || pastEventReview;
 
   FollowUpState stateAt(DateTime now, {int overdueHours = defaultOverdueHours}) {
     final due = dueAt;

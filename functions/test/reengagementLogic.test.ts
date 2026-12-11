@@ -71,6 +71,10 @@ describe("isWishEligible", () => {
     assert.equal(baseEligible({ lostReason: "event_cancelled" }), false);
   });
 
+  it("date_passed → still eligible for yearly wishes", () => {
+    assert.equal(baseEligible({ lostReason: "date_passed", eventTypeValue: "birthday" }), true);
+  });
+
   it("corporate → not eligible", () => {
     assert.equal(
       baseEligible({ eventTypeValue: "corporate", eventTypeLabel: "Corporate event" }),

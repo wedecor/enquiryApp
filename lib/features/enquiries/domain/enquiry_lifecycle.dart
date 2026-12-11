@@ -10,6 +10,10 @@ enum LostReason {
   outOfScope('out_of_scope', 'Not something we do'),
   other('other', 'Other'),
 
+  /// Set by autoExpireEnquiries / migration when the event date passed with no
+  /// decision. Not offered in the lost-reason sheet. Still gets yearly wishes.
+  datePassed('date_passed', 'Event date passed (no decision)'),
+
   /// Set only by "Mark as duplicate of…" (merge). Not offered in the lost-reason
   /// sheet, and excluded from analytics (a duplicate is not a lead).
   duplicate('duplicate', 'Duplicate enquiry');
@@ -20,8 +24,9 @@ enum LostReason {
   final String label;
 
   /// Reasons a user can pick when closing an enquiry by hand.
-  static List<LostReason> get manualChoices =>
-      values.where((r) => r != LostReason.duplicate).toList(growable: false);
+  static List<LostReason> get manualChoices => values
+      .where((r) => r != LostReason.duplicate && r != LostReason.datePassed)
+      .toList(growable: false);
 
   static LostReason? fromValue(String? raw) {
     if (raw == null) return null;

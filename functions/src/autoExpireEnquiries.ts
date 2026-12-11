@@ -13,11 +13,13 @@ import { planOccasionStamps, stampFields } from "./occasionStamping";
 import { notificationExpireAt } from "./notificationTtl";
 import { isActiveUserData } from "./auth";
 import { OccasionStamp } from "./reengagementLogic";
+import { LOST_REASON_DATE_PASSED } from "./lostReasonVocabulary";
 
 const PAGE_SIZE = 300;
 /**
  * Firestore allows 500 writes per batch. Each auto-change is 2 writes (enquiry + history)
- * plus one notification doc per recipient; a batch is committed before it would overflow.
+ * plus optional occasion sibling stamps; a batch is committed before it would overflow.
+ * Undecided closes do not write per-enquiry notifications (one summary push per run).
  */
 const MAX_BATCH_WRITES = 450;
 const SYSTEM_USER = "system";
@@ -37,27 +39,27 @@ type AutoCloseRule = {
   from: CanonicalStatus[];
   to: CanonicalStatus;
   updatedBy: string;
+  /** When set, write lostReason / clear lostReasonNote on close. */
+  lostReason?: string;
+  /** Skip per-enquiry pushes; counted for the admin summary notification. */
+  summaryOnly?: boolean;
 };
 
 /**
  * Event day (IST) fully passed:
- * - approved bookings → completed (unchanged).
- * - unbooked pipeline (new / in talks) is NOT closed any more (Nov 2026 business
- *   rule: an undecided customer must not become Not Interested just because the
- *   date passed). See [flagPastEventOpenEnquiries].
+ * - approved bookings → completed
+ * - undecided pipeline (new / in talks) → closed_lost with lostReason date_passed
  */
 const AUTO_CLOSE_RULES: AutoCloseRule[] = [
   { from: ["approved"], to: "completed", updatedBy: "system:auto-complete" },
+  {
+    from: ["new", "in_talks"],
+    to: "closed_lost",
+    updatedBy: "system:auto-close",
+    lostReason: LOST_REASON_DATE_PASSED,
+    summaryOnly: true,
+  },
 ];
-
-/** Open statuses that are flagged for review (not closed) once their event day passes. */
-const REVIEW_STATUSES: CanonicalStatus[] = ["new", "in_talks"];
-/**
- * Only enquiries whose (last) event day passed within this window are scanned, so
- * the job does not re-read every old open enquiry every 4 hours. Each one is flagged
- * once (`pastEventReviewAt`); after that the follow-up workflow keeps it visible.
- */
-export const REVIEW_LOOKBACK_DAYS = 30;
 
 function toDate(raw: unknown): Date | null {
   if (raw instanceof Date) return raw;
@@ -67,103 +69,63 @@ function toDate(raw: unknown): Date | null {
   return null;
 }
 
-/**
- * Open (New / In Talks) enquiries whose every event day has passed: no status change.
- * Each is flagged once with `pastEventReviewAt`, a history entry and one notification
- * to active admins (deterministic id `pastevent_{enquiryId}`). With scheduled
- * follow-ups off (default), this does not create follow-up due/overdue pushes;
- * `pastEventReviewAt` + admin notification still fire. Idempotent per enquiry.
- */
-export async function flagPastEventOpenEnquiries(
+/** One summary push to each active admin after undecided auto-closes. */
+async function notifyAdminsUndecidedSummary(
   db: FirebaseFirestore.Firestore,
+  adminIds: readonly string[],
+  count: number,
   now: Date,
-  activeAdminIds: readonly string[],
 ): Promise<number> {
-  const todayStart = istDayStart(now);
-  const windowStart = new Date(todayStart.getTime() - REVIEW_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
-  const rawValues = REVIEW_STATUSES.flatMap(rawStatusValuesFor);
-  let flagged = 0;
-  let lastDoc: FirebaseFirestore.QueryDocumentSnapshot | undefined;
-
-  while (true) {
-    let query = db
-      .collection("enquiries")
-      .where("statusValue", "in", rawValues)
-      .where("eventDate", "<", todayStart)
-      .where("eventDate", ">=", windowStart)
-      .orderBy("eventDate", "asc")
-      .limit(PAGE_SIZE);
-    if (lastDoc) query = query.startAfter(lastDoc);
-    const snapshot = await query.get();
-    if (snapshot.empty) break;
-
-    for (const doc of snapshot.docs) {
-      if (doc.get("pastEventReviewAt") || doc.get("mergedInto")) continue;
-      const done = await db.runTransaction(async (tx) => {
-        const fresh = await tx.get(doc.ref);
-        const data = fresh.data() ?? {};
-        const status = canonicalStatus(data.statusValue);
-        if (!status || !REVIEW_STATUSES.includes(status) || data.pastEventReviewAt || data.mergedInto) return false;
-        if (!allEventDaysPassed(data, now)) return false;
-
-        const assignedTo = typeof data.assignedTo === "string" && data.assignedTo ? data.assignedTo : null;
-        // The assignee hears about it through the follow-up reminder; admins get one notice.
-        const recipients = activeAdminIds.filter((uid) => uid !== assignedTo);
-        const recipientRefs = recipients.map((uid) =>
-          db.collection("users").doc(uid).collection("notifications").doc(`pastevent_${doc.id}`)
-        );
-        const existing = recipientRefs.length > 0 ? await tx.getAll(...recipientRefs) : [];
-
-        tx.update(doc.ref, {
-          pastEventReviewAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp(),
-        });
-        tx.set(doc.ref.collection("history").doc(), {
-          field_changed: "pastEventReview",
-          old_value: statusLabel(status),
-          new_value: `Event date passed — kept ${statusLabel(status)} for follow-up / review (not auto-closed)`,
-          user_id: SYSTEM_USER,
-          timestamp: FieldValue.serverTimestamp(),
-          user_email: SYSTEM_USER,
-        });
-        const customerName = (data.customerName as string | undefined) || "Unknown Customer";
-        recipientRefs.forEach((ref, i) => {
-          if (existing[i]?.exists) return;
-          tx.create(ref, {
-            title: "Event date passed — needs review",
-            body: truncate(`${customerName} is still ${statusLabel(status)}. Follow up or record the outcome.`, 500),
-            type: "past_event_review",
-            enquiryId: doc.id,
-            data: { type: "past_event_review", enquiryId: doc.id, customerName, status: statusLabel(status) },
-            read: false,
-            createdBy: "system:auto-expire",
-            createdAt: FieldValue.serverTimestamp(),
-            expireAt: notificationExpireAt(now),
-          });
-        });
-        return true;
-      });
-      if (done) flagged += 1;
+  if (count <= 0 || adminIds.length === 0) return 0;
+  const title = "Undecided enquiries auto-closed";
+  const body = truncate(
+    `${count} undecided enquir${count === 1 ? "y" : "ies"} auto-closed — event date passed`,
+    500,
+  );
+  let batch = db.batch();
+  let pending = 0;
+  let queued = 0;
+  for (const uid of adminIds) {
+    const ref = db.collection("users").doc(uid).collection("notifications").doc();
+    batch.set(ref, {
+      title: truncate(title, 120),
+      body,
+      type: "status_update",
+      data: {
+        type: "status_update",
+        reason: "date_passed_summary",
+        count: String(count),
+        updatedBy: "system:auto-close",
+      },
+      read: false,
+      createdBy: "system:auto-close",
+      createdAt: FieldValue.serverTimestamp(),
+      expireAt: notificationExpireAt(now),
+    });
+    pending += 1;
+    queued += 1;
+    if (pending >= MAX_BATCH_WRITES) {
+      await batch.commit();
+      batch = db.batch();
+      pending = 0;
     }
-
-    if (snapshot.size < PAGE_SIZE) break;
-    lastDoc = snapshot.docs[snapshot.docs.length - 1];
   }
-  return flagged;
+  if (pending > 0) await batch.commit();
+  return queued;
 }
 
 /** Scheduler core, exported for tests. Idempotent: safe to re-run at any time. */
 export async function runAutoExpire(
   db: FirebaseFirestore.Firestore,
   now: Date = new Date(),
-): Promise<{ changed: number; flagged: number }> {
+): Promise<{ changed: number; closedUndecided: number }> {
   const todayStart = istDayStart(now);
   const counts: Record<string, number> = {};
   let scanned = 0;
   let changed = 0;
+  let closedUndecided = 0;
   let notificationsQueued = 0;
 
-  // Admins are notified of every auto-change; loaded once per run.
   let activeAdminIds: string[] = [];
   try {
     activeAdminIds = await loadActiveAdminIds(db);
@@ -172,7 +134,6 @@ export async function runAutoExpire(
   }
 
   for (const rule of AUTO_CLOSE_RULES) {
-    // Canonical values + legacy aliases (≤ 10 values for the `in` filter).
     const rawValues = rule.from.flatMap(rawStatusValuesFor);
     let lastDoc: FirebaseFirestore.QueryDocumentSnapshot | undefined;
 
@@ -198,35 +159,49 @@ export async function runAutoExpire(
 
       for (const doc of snapshot.docs) {
         scanned += 1;
+        if (doc.get("mergedInto")) continue;
         const oldRaw = doc.get("statusValue") as string | undefined;
         const oldStatus = canonicalStatus(oldRaw);
         if (!oldStatus || !rule.from.includes(oldStatus)) continue;
 
+        const data = doc.data();
+        // Multi-function: only close after the LAST function day (IST).
+        if (!allEventDaysPassed(data, now)) continue;
+
         const eventDate = toDate(doc.get("eventDate"));
         if (!eventDate) continue;
-        if (istDayStart(eventDate).getTime() >= todayStart.getTime()) continue;
+        if (istDayStart(eventDate).getTime() >= todayStart.getTime() && !data.functions) continue;
 
-        // First time this stage is reached (analytics stage timestamps).
         const stageField = rule.to === "completed" ? "completedAt" : "lostAt";
         const stageFields: Record<string, unknown> = doc.get(stageField)
           ? {}
           : { [stageField]: FieldValue.serverTimestamp() };
 
-        // Assignee + all active admins (deduped). sendNotificationToUser skips inactive users.
-        const assignedTo = doc.get("assignedTo");
-        const recipientIds = new Set<string>(activeAdminIds);
-        if (typeof assignedTo === "string" && assignedTo) recipientIds.add(assignedTo);
-        const recipients: Recipient[] = Array.from(recipientIds).map((uid) => ({ uid }));
+        const lostFields: Record<string, unknown> = rule.lostReason
+          ? {
+              lostReason: rule.lostReason,
+              lostReasonNote: null,
+              pastEventReviewAt: FieldValue.delete(),
+            }
+          : {};
 
-        // Yearly re-engagement stamp in the same write (the stamping trigger then
-        // sees the fields and does nothing). Wedding-family siblings of the same
-        // customer may be re-stamped to the wedding date as extra writes.
+        const recipients: Recipient[] = [];
+        if (!rule.summaryOnly) {
+          const assignedTo = doc.get("assignedTo");
+          const recipientIds = new Set<string>(activeAdminIds);
+          if (typeof assignedTo === "string" && assignedTo) recipientIds.add(assignedTo);
+          for (const uid of recipientIds) recipients.push({ uid });
+        }
+
         let occasionStamps = new Map<string, OccasionStamp>();
         if (rule.to === "completed" && !doc.get("occasionManual")) {
           try {
-            occasionStamps = await planOccasionStamps(db, doc.id, doc.data(), "completed");
+            occasionStamps = await planOccasionStamps(db, doc.id, data, "completed");
           } catch (error: any) {
-            logger.warn("Auto-complete: occasion stamping failed", { enquiryId: doc.id, error: error?.message });
+            logger.warn("Auto-complete: occasion stamping failed", {
+              enquiryId: doc.id,
+              error: error?.message,
+            });
           }
         }
         const ownStamp = occasionStamps.get(doc.id);
@@ -243,6 +218,7 @@ export async function runAutoExpire(
         batch.update(doc.ref, {
           ...stageFields,
           ...occasionFields,
+          ...lostFields,
           statusValue: rule.to,
           statusLabel: statusLabel(rule.to),
           statusUpdatedAt: FieldValue.serverTimestamp(),
@@ -257,7 +233,6 @@ export async function runAutoExpire(
           batch.update(db.collection("enquiries").doc(siblingId), stampFields(stamp));
         }
 
-        // Same shape as AuditService.recordChange (lib/core/services/audit_service.dart).
         batch.set(doc.ref.collection("history").doc(), {
           field_changed: "statusValue",
           old_value: oldStatus,
@@ -267,20 +242,17 @@ export async function runAutoExpire(
           user_email: SYSTEM_USER,
         });
 
-        // Same doc shape as NotificationService (users/{uid}/notifications); the
-        // sendNotificationToUser trigger turns each one into a push.
-        const customerName = (doc.get("customerName") as string | undefined) || "Unknown Customer";
-        const oldLabel = statusLabel(oldStatus);
-        const newLabel = statusLabel(rule.to);
-        const title = rule.to === "completed" ? "Enquiry Auto-Completed" : "Enquiry Auto-Closed";
-        const body = truncate(
-          `Status changed from ${oldLabel} to ${newLabel} for ${customerName} (event date passed)`,
-          500
-        );
-        for (const recipient of recipients) {
-          batch.set(
-            db.collection("users").doc(recipient.uid).collection("notifications").doc(),
-            {
+        if (!rule.summaryOnly) {
+          const customerName = (doc.get("customerName") as string | undefined) || "Unknown Customer";
+          const oldLabel = statusLabel(oldStatus);
+          const newLabel = statusLabel(rule.to);
+          const title = "Enquiry Auto-Completed";
+          const body = truncate(
+            `Status changed from ${oldLabel} to ${newLabel} for ${customerName} (event date passed)`,
+            500,
+          );
+          for (const recipient of recipients) {
+            batch.set(db.collection("users").doc(recipient.uid).collection("notifications").doc(), {
               title: truncate(title, 120),
               body,
               type: "status_update",
@@ -296,13 +268,14 @@ export async function runAutoExpire(
               read: false,
               createdAt: FieldValue.serverTimestamp(),
               expireAt: notificationExpireAt(now),
-            }
-          );
+            });
+          }
+          notificationsQueued += recipients.length;
         }
 
         pendingWrites += opsForDoc;
         changed += 1;
-        notificationsQueued += recipients.length;
+        if (rule.summaryOnly) closedUndecided += 1;
         const key = `${oldRaw}->${rule.to}`;
         counts[key] = (counts[key] ?? 0) + 1;
 
@@ -324,23 +297,27 @@ export async function runAutoExpire(
     }
   }
 
-  let flagged = 0;
   try {
-    flagged = await flagPastEventOpenEnquiries(db, now, activeAdminIds);
+    notificationsQueued += await notifyAdminsUndecidedSummary(
+      db,
+      activeAdminIds,
+      closedUndecided,
+      now,
+    );
   } catch (error: any) {
-    logger.error("Auto-expire: past-event review flagging failed", { error: error?.message });
+    logger.error("Auto-expire: undecided summary notify failed", { error: error?.message });
   }
 
   logger.info("Auto-expire enquiries completed", {
     scanned,
     changed,
-    flaggedForReview: flagged,
+    closedUndecided,
     notificationsQueued,
     counts,
     todayStartIst: todayStart.toISOString(),
     asOf: now.toISOString(),
   });
-  return { changed, flagged };
+  return { changed, closedUndecided };
 }
 
 export const autoExpireEnquiries = onSchedule(
@@ -351,5 +328,5 @@ export const autoExpireEnquiries = onSchedule(
   },
   async () => {
     await runAutoExpire(getFirestore());
-  }
+  },
 );

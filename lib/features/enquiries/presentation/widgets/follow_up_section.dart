@@ -146,7 +146,6 @@ class _FollowUpSectionState extends ConsumerState<FollowUpSection> {
     final due = info.dueAt;
     final details = <String>[
       if (due != null) DateFormat('EEE d MMM, h:mm a').format(due),
-      if (info.isPastEvent) 'Event date has passed — confirm the outcome or follow up',
       if (info.isCallback) 'Customer callback',
       if (info.note != null && info.note!.trim().isNotEmpty) info.note!.trim(),
       if (info.lastCompletedAt != null)

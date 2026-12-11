@@ -216,10 +216,6 @@ bool _isFollowUpPipelineStatus(String? statusValue) {
   return status == EnquiryStatus.newEnquiry || status == EnquiryStatus.inTalks;
 }
 
-bool _isPastEventFollowUp(Map<String, dynamic> enquiryData) {
-  return enquiryData['pastEventReviewAt'] != null || enquiryData['followUpReason'] == 'past_event';
-}
-
 /// False when lastContactAt or lastReminderSentAt is within [kFollowUpQuietHours].
 bool isOutsideQuietWindow(Map<String, dynamic> enquiryData, DateTime now) {
   final cutoff = now.subtract(const Duration(hours: kFollowUpQuietHours));
@@ -254,15 +250,22 @@ bool isPreEventConfirmDue(Map<String, dynamic> enquiryData, DateTime now) {
 /// Shared Follow Up tab / Today counter rule. Matches
 /// `isFollowUpDue` in `functions/src/followUpsLogic.ts`.
 ///
-/// Past-event open enquiries are included (with the quiet window) until closed.
-/// Pass [includePastEvent]: false only for server-side push filtering.
+/// Enquiries whose every function day is before today are never due (auto-closed).
 /// Approved pre-event confirm (today+2) is always included when due.
+/// [includePastEvent] is ignored (kept for call-site compat).
 bool isFollowUpDue(Map<String, dynamic> enquiryData, DateTime now, {bool includePastEvent = true}) {
   if (enquiryData['mergedInto'] != null) return false;
 
   if (isPreEventConfirmDue(enquiryData, now)) return true;
 
   if (!_isFollowUpPipelineStatus(enquiryData['statusValue'] as String?)) return false;
+
+  // Every function day already passed → never due (incl. manual / callback).
+  final fns = functionsOf(enquiryData);
+  if (fns.isNotEmpty && earliestUpcomingFollowUpDay(enquiryData, now) == null) {
+    return false;
+  }
+
   if (!isOutsideQuietWindow(enquiryData, now)) return false;
 
   // Manual / callback reschedule: hidden until due; once due, ignore the 10-day window.
@@ -271,21 +274,10 @@ bool isFollowUpDue(Map<String, dynamic> enquiryData, DateTime now, {bool include
   final reason = enquiryData['followUpReason'] as String?;
   if (manualDue != null && (reason == 'callback' || reason == 'manual')) return true;
 
-  if (_isPastEventFollowUp(enquiryData)) return includePastEvent;
-
   final upcoming = earliestUpcomingFollowUpDay(enquiryData, now);
   if (upcoming == null) return false;
   final days = upcoming.difference(_istCalendarDay(now)).inDays;
   return days >= 0 && days <= kFollowUpWindowDays;
-}
-
-/// New / In Talks enquiry whose every function day is before today (IST).
-/// Undated enquiries are never past-dated.
-bool isPastDatedOpenEnquiry(Map<String, dynamic> enquiryData, DateTime now) {
-  if (enquiryData['mergedInto'] != null || enquiryData['deletedAt'] != null) return false;
-  if (!_isFollowUpPipelineStatus(enquiryData['statusValue'] as String?)) return false;
-  return functionsOf(enquiryData).isNotEmpty &&
-      earliestUpcomingFollowUpDay(enquiryData, now) == null;
 }
 
 /// Alias kept for older call sites / tests.
@@ -297,7 +289,6 @@ int eventDayOffset(DateTime eventDate, DateTime now) {
   return _istCalendarDay(eventDate).difference(_istCalendarDay(now)).inDays;
 }
 
-/// Past-dated enquiries stay visible: they are flagged for follow-up, never auto-closed.
 bool shouldShowInTalks(Map<String, dynamic> enquiryData) =>
     EnquiryStatus.isInTalks(enquiryData['statusValue'] as String?);
 

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:we_decor_enquiries/features/admin/analytics/domain/pipeline_metrics.dart';
+import 'package:we_decor_enquiries/features/enquiries/domain/enquiry_lifecycle.dart';
 
 void main() {
   final now = DateTime(2026, 10, 15, 12);
@@ -144,6 +145,18 @@ void main() {
       expect(r.first.count, 2);
       expect(r.first.label, 'Price too high');
       expect(r.last.label, 'Not recorded');
+    });
+
+    test('date_passed is its own lost reason label', () {
+      final r = computeLostReasons([
+        row('1', 'closed_lost', lostReason: 'date_passed'),
+        row('2', 'closed_lost', lostReason: 'date_passed'),
+        row('3', 'closed_lost', lostReason: 'no_response'),
+      ]);
+      expect(r.first.key, 'date_passed');
+      expect(r.first.count, 2);
+      expect(r.first.label, LostReason.datePassed.label);
+      expect(LostReason.manualChoices.contains(LostReason.datePassed), isFalse);
     });
   });
 

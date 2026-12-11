@@ -242,7 +242,10 @@ export type OccasionStamp = {
 
 const LOST_STATUSES = new Set(["not_interested", "closed_lost", "cancelled"]);
 
-/** Lost reasons that never get a yearly wish (not a real lead / not our kind of event). */
+/**
+ * Lost reasons that never get a yearly wish (not a real lead / not our kind of event).
+ * `date_passed` is intentionally absent — undecided past events still get wishes.
+ */
 const NO_WISH_LOST_REASONS = new Set(["duplicate", "out_of_scope", "event_cancelled"]);
 
 /** Open pipeline statuses: "still talking" only when the event date is today or future. */

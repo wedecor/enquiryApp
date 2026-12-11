@@ -6,12 +6,12 @@
  * State lives on the enquiry document:
  *   followUpDueAt          Timestamp | null   open follow-up due time (null = none open)
  *   followUpSeq            int                bumped on every schedule / reschedule / complete / cancel
- *   followUpReason         auto | callback | manual | past_event
+ *   followUpReason         auto | callback | manual  (legacy: past_event — ignored; auto-closed)
  *   followUpNotifiedStage  null | due | overdue   reminder already sent for this seq
  *   followUpScheduledBy    uid | system:followups
  *   followUpNote           callback note (client)
  *   followUpLastCompletedAt / followUpLastCompletedBy
- *   pastEventReviewAt      set once by autoExpireEnquiries
+ * Undecided past-event enquiries are auto-closed (`date_passed`) by autoExpireEnquiries.
  * Mirrors lib/features/enquiries/domain/follow_up.dart for the client view.
  */
 
@@ -176,8 +176,8 @@ export type AutoSchedule = { dueAt: Date; reason: FollowUpReason };
  *   creation (created 08:00 or 15:00 today → due tomorrow 10:00), whatever the cadence;
  * - after a completion → [cadenceDays] after the completion.
  * No later than that hour on the day before the earliest upcoming function, and never
- * before [floor] (default now; the backfill passes the next due-hour slot). When every
- * event day has passed the enquiry needs review now (reason past_event).
+ * before [floor] (default now; the backfill passes the next due-hour slot).
+ * Past-event open enquiries are auto-closed (`date_passed`); they are not scheduled here.
  */
 export function nextAutoDueAt(
   data: Record<string, unknown>,
@@ -186,15 +186,6 @@ export function nextAutoDueAt(
   floor: Date = now,
 ): AutoSchedule {
   const completedAt = toDate(data.followUpLastCompletedAt);
-  if (allEventDaysPassed(data, now)) {
-    const lastEventDay = Math.max(...eventFunctionsOf(data).map((f) => istDayStart(f.date).getTime()));
-    // Already followed up since the event passed: keep the normal cadence, don't re-flag now.
-    if (completedAt && istDayStart(completedAt).getTime() > lastEventDay) {
-      const due = istSlot(new Date(completedAt.getTime() + config.cadenceDays * DAY_MS), config.dueHourIst);
-      return { dueAt: due.getTime() < floor.getTime() ? floor : due, reason: "past_event" };
-    }
-    return { dueAt: floor, reason: "past_event" };
-  }
   // reminderDaysDefault (cadenceDays) is the interval after a completed follow-up only.
   let due = completedAt
     ? istSlot(new Date(completedAt.getTime() + config.cadenceDays * DAY_MS), config.dueHourIst)
@@ -264,7 +255,7 @@ export function planFollowUpOnWrite(
   const dueAt = toDate(after.followUpDueAt);
   const fields: Record<string, unknown> = {};
 
-  // Event moved back into the future → the past-event flag no longer applies.
+  // Legacy cleanup: clear leftover pastEventReviewAt once the event is no longer all-past.
   if (after.pastEventReviewAt && !allEventDaysPassed(after, now)) {
     fields.pastEventReviewAt = null;
   }
@@ -303,13 +294,6 @@ export function planFollowUpOnWrite(
   const assigneeChanged = before !== null && (str(before.assignedTo) ?? null) !== (str(after.assignedTo) ?? null);
   if (assigneeChanged && after.followUpNotifiedStage) {
     fields.followUpNotifiedStage = null;
-  }
-
-  // Every event day has now passed: an automatic follow-up becomes a past-event review,
-  // due now, once (reason past_event never switches back). Customer callbacks stay as set.
-  if (after.followUpReason === "auto" && allEventDaysPassed(after, now)) {
-    const update = scheduleUpdate(after, nextAutoDueAt(after, config, now), "rescheduled");
-    return { fields: { ...fields, ...update.fields }, history: update.history };
   }
 
   // An automatic follow-up that has not fired yet moves earlier if the event moved earlier.
@@ -376,9 +360,7 @@ export function reminderContent(
   const customer = str(data.customerName) ?? "Customer";
   const reason = str(data.followUpReason);
   const title =
-    reason === "past_event"
-      ? stage === "overdue" ? "Past event still open — overdue" : "Event date passed — needs review"
-      : stage === "overdue" ? "Follow-up overdue" : reason === "callback" ? "Callback due" : "Follow-up due";
+    stage === "overdue" ? "Follow-up overdue" : reason === "callback" ? "Callback due" : "Follow-up due";
   const parts = [customer, eventTypeLabelOf(data)];
   const note = str(data.followUpNote);
   if (note) parts.push(note);
@@ -389,11 +371,6 @@ export function reminderContent(
     type,
     data: { type, enquiryId, customerName: customer, stage },
   };
-}
-
-/** True when past-event review is open (`pastEventReviewAt` or reason past_event). */
-export function isPastEventFollowUp(data: Record<string, unknown>): boolean {
-  return data.pastEventReviewAt != null || str(data.followUpReason) === "past_event";
 }
 
 /** False when lastContactAt or lastReminderSentAt is within FOLLOW_UP_QUIET_HOURS. */
@@ -408,10 +385,7 @@ export function isOutsideQuietWindow(data: Record<string, unknown>, now: Date): 
 }
 
 export type FollowUpDueOptions = {
-  /**
-   * Include past-event open enquiries (Follow Up tab). Daily job passes false —
-   * those were already notified by `flagPastEventOpenEnquiries`.
-   */
+  /** @deprecated Past-event open enquiries are never due (auto-closed). Kept for call-site compat. */
   includePastEvent?: boolean;
 };
 
@@ -440,21 +414,24 @@ export function isPreEventConfirmDue(data: Record<string, unknown>, now: Date): 
 
 /**
  * Shared due rule for the Follow Up tab and the daily 10:00 IST job.
- * Past-event rows are due (with quiet window) when [includePastEvent] is true.
+ * Enquiries whose every function day is before today are never due (auto-closed).
  * Approved pre-event confirm (today+2) is always included when due.
  */
 export function isFollowUpDue(
   data: Record<string, unknown>,
   now: Date,
-  opts: FollowUpDueOptions = {},
+  _opts: FollowUpDueOptions = {},
 ): boolean {
-  const includePastEvent = opts.includePastEvent !== false;
   if (data.mergedInto) return false;
 
   if (isPreEventConfirmDue(data, now)) return true;
 
   const status = canonicalStatus(data.statusValue);
   if (status !== "new" && status !== "in_talks") return false;
+
+  // Every function day already passed → never due (incl. manual / callback).
+  if (eventFunctionsOf(data).length > 0 && allEventDaysPassed(data, now)) return false;
+
   if (!isOutsideQuietWindow(data, now)) return false;
 
   // Manual / callback reschedule: hidden until due; once due, ignore the 10-day window.
@@ -462,8 +439,6 @@ export function isFollowUpDue(
   if (manualDue && manualDue.getTime() > now.getTime()) return false;
   const reason = str(data.followUpReason);
   if (manualDue && (reason === "callback" || reason === "manual")) return true;
-
-  if (isPastEventFollowUp(data)) return includePastEvent;
 
   const upcoming = earliestUpcomingFunctionDate(data, now);
   if (!upcoming) return false;
