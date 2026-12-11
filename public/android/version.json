@@ -1,10 +1,10 @@
 {
   "version": "2.0.58",
-  "buildNumber": 95,
+  "buildNumber": 96,
   "releaseDate": "2026-12-11",
   "releaseNotes": "WhatsApp on a New enquiry moves it to In Talks. Editing an enquiry updates the We Decor device contact name. Analytics Trends shows a date-wise enquiry count table.",
-  "downloadUrl": "https://wedecorenquries.web.app/android/we-decor-enquiries-2.0.58-95.apk",
-  "sha256": "0888abfe1b451ddc25703639b48ecfc079082cb9337c84bd8a4a1ef4865f71fc",
+  "downloadUrl": "https://wedecorenquries.web.app/android/we-decor-enquiries-2.0.58-96.apk",
+  "sha256": "2c844bfcfa004d9610ff03f9edfd3ebfc5a4a11b4f78671046f3eb4358b23c81",
   "forceUpdate": false,
   "minSupportedBuildNumber": 88,
   "features": [
