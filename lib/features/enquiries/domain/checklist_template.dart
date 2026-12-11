@@ -1,10 +1,9 @@
 /// One row inside `checklist_templates/{eventTypeValue}.items`.
 class ChecklistTemplateItem {
-  const ChecklistTemplateItem({required this.name, this.qty = 1, this.note});
+  const ChecklistTemplateItem({required this.name, this.qty = 1});
 
   final String name;
   final int qty;
-  final String? note;
 
   static const maxItems = 150;
 
@@ -14,15 +13,10 @@ class ChecklistTemplateItem {
     return ChecklistTemplateItem(
       name: (data['name'] as String?)?.trim() ?? '',
       qty: qty.clamp(1, 999),
-      note: (data['note'] as String?)?.trim(),
     );
   }
 
-  Map<String, Object?> toMap() => {
-    'name': name.trim(),
-    'qty': qty.clamp(1, 999),
-    if (note != null && note!.trim().isNotEmpty) 'note': note!.trim(),
-  };
+  Map<String, Object?> toMap() => {'name': name.trim(), 'qty': qty.clamp(1, 999)};
 }
 
 /// Doc at `checklist_templates/{eventTypeValue}` (or `default`).

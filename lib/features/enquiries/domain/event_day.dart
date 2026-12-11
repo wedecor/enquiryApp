@@ -146,7 +146,7 @@ String buildEventDayShareText({
   String? locationLabel,
   String? mapsUrl,
   required EventDaySheet sheet,
-  required List<({String name, int qty, bool done, bool skipped})> checklist,
+  required List<({String name, int qty})> checklist,
 }) {
   final buf = StringBuffer();
   buf.writeln('*$eventTypeLabel — $customerName*');
@@ -175,15 +175,12 @@ String buildEventDayShareText({
   final notes = sheet.accessNotes?.trim() ?? '';
   if (notes.isNotEmpty) buf.writeln('📝 $notes');
 
-  final visible = checklist.where((c) => !c.skipped).toList();
+  final visible = checklist.where((c) => c.name.trim().isNotEmpty).toList();
   if (visible.isNotEmpty) {
     buf.writeln();
-    final done = visible.where((c) => c.done).length;
-    buf.writeln('*Checklist* ($done/${visible.length})');
+    buf.writeln('*Items*');
     for (final c in visible) {
-      final mark = c.done ? '☑' : '☐';
-      final qty = c.qty > 1 ? ' ×${c.qty}' : '';
-      buf.writeln('$mark ${c.name}$qty');
+      buf.writeln('• ${c.name.trim()} × ${c.qty.clamp(1, 999)}');
     }
   }
   return buf.toString().trimRight();

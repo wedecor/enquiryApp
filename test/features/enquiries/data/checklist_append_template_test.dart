@@ -6,14 +6,8 @@ import 'package:we_decor_enquiries/features/enquiries/domain/checklist_template.
 void main() {
   test('templateItemsMissingFrom skips case-insensitive duplicates', () {
     const existing = [
-      ChecklistItem(
-        id: '1',
-        name: 'Balloon Arch',
-        qty: 1,
-        status: ChecklistItemStatus.todo,
-        order: 0,
-      ),
-      ChecklistItem(id: '2', name: 'Tape', qty: 1, status: ChecklistItemStatus.todo, order: 1),
+      ChecklistItem(id: '1', name: 'Balloon Arch', qty: 1, order: 0),
+      ChecklistItem(id: '2', name: 'Tape', qty: 1, order: 1),
     ];
     const template = [
       ChecklistTemplateItem(name: 'balloon arch', qty: 1),

@@ -21,9 +21,9 @@ void main() {
         accessNotes: 'No nails; lift from basement',
       ),
       checklist: const [
-        (name: 'Balloon arch', qty: 1, done: false, skipped: false),
-        (name: 'LED letters', qty: 1, done: true, skipped: false),
-        (name: 'Extra tape', qty: 2, done: false, skipped: true),
+        (name: 'Balloon arch', qty: 1),
+        (name: 'LED letters', qty: 1),
+        (name: 'Extra tape', qty: 2),
       ],
     );
 
@@ -36,14 +36,14 @@ void main() {
       '☎️ Venue: Manager 9876543210\n'
       '📝 No nails; lift from basement\n'
       '\n'
-      '*Checklist* (1/2)\n'
-      '☐ Balloon arch\n'
-      '☑ LED letters',
+      '*Items*\n'
+      '• Balloon arch × 1\n'
+      '• LED letters × 1\n'
+      '• Extra tape × 2',
     );
     expect(text.toLowerCase().contains('cost'), isFalse);
     expect(text.toLowerCase().contains('₹'), isFalse);
     expect(text.toLowerCase().contains('profit'), isFalse);
-    expect(text.contains('Extra tape'), isFalse);
   });
 
   test('setupChipLabel formats afternoon time', () {

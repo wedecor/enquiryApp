@@ -1,6 +1,6 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/status_vocabulary.dart';
@@ -12,7 +12,7 @@ import '../../domain/checklist_item.dart';
 import '../../domain/checklist_template.dart';
 import 'enquiry_detail_section.dart';
 
-/// Checklist on Approved/Completed bookings — carry, set up, return.
+/// Items list on Approved/Completed bookings — name + quantity only.
 class ChecklistSection extends ConsumerStatefulWidget {
   const ChecklistSection({
     super.key,
@@ -32,27 +32,12 @@ class ChecklistSection extends ConsumerStatefulWidget {
 }
 
 class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
-  bool _starting = false;
+  bool _prefillAttempted = false;
+  bool _prefilling = false;
 
   bool get _isBooking {
     final s = EnquiryStatus.fromValue(widget.enquiryData['statusValue'] as String?);
     return s == EnquiryStatus.approved || s == EnquiryStatus.completed;
-  }
-
-  DateTime? get _eventDate {
-    final raw = widget.enquiryData['eventDate'] ?? widget.enquiryData['eventStartDate'];
-    if (raw is DateTime) return raw;
-    if (raw is Timestamp) return raw.toDate();
-    return null;
-  }
-
-  bool get _eventDayPassed {
-    final event = _eventDate;
-    if (event == null) return false;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final day = DateTime(event.year, event.month, event.day);
-    return today.isAfter(day);
   }
 
   String get _eventTypeValue {
@@ -63,115 +48,95 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
 
   String? get _uid => FirebaseAuth.instance.currentUser?.uid;
 
-  Future<void> _startChecklist() async {
+  Future<void> _maybePrefill() async {
+    if (_prefillAttempted || !widget.canEdit || _prefilling) return;
+    _prefillAttempted = true;
     final uid = _uid;
-    if (uid == null || _starting) return;
-    setState(() => _starting = true);
+    if (uid == null) return;
+    setState(() => _prefilling = true);
     try {
-      final items = await ref
+      final templateItems = await ref
           .read(checklistTemplatesRepositoryProvider)
           .resolveItems(_eventTypeValue);
-      final n = await ref
+      if (templateItems.isEmpty) return;
+      await ref
           .read(checklistRepositoryProvider)
-          .startFromTemplate(enquiryId: widget.enquiryId, templateItems: items, uid: uid);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(n == 0 ? 'Checklist already started or template empty' : 'Added $n items'),
-        ),
-      );
+          .startFromTemplate(enquiryId: widget.enquiryId, templateItems: templateItems, uid: uid);
     } finally {
-      if (mounted) setState(() => _starting = false);
+      if (mounted) setState(() => _prefilling = false);
     }
   }
 
-  Future<void> _cycle(ChecklistItem item) async {
+  Future<void> _addOrEditItem(List<ChecklistItem> existing, {ChecklistItem? existingItem}) async {
     final uid = _uid;
     if (uid == null || !widget.canEdit) return;
-    await ref
-        .read(checklistRepositoryProvider)
-        .setStatus(
-          enquiryId: widget.enquiryId,
-          itemId: item.id,
-          status: item.status.nextForward,
-          uid: uid,
-        );
-  }
-
-  Future<void> _pickStatus(ChecklistItem item) async {
-    final uid = _uid;
-    if (uid == null || !widget.canEdit) return;
-    final chosen = await showModalBottomSheet<ChecklistItemStatus>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final s in ChecklistItemStatus.values)
-              ListTile(
-                title: Text(_labelFor(s)),
-                trailing: item.status == s ? const Icon(Icons.check) : null,
-                onTap: () => Navigator.pop(ctx, s),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (chosen == null) return;
-    await ref
-        .read(checklistRepositoryProvider)
-        .setStatus(enquiryId: widget.enquiryId, itemId: item.id, status: chosen, uid: uid);
-  }
-
-  String _labelFor(ChecklistItemStatus s) {
-    switch (s) {
-      case ChecklistItemStatus.todo:
-        return 'To do';
-      case ChecklistItemStatus.packed:
-        return 'Packed';
-      case ChecklistItemStatus.loaded:
-        return 'Loaded';
-      case ChecklistItemStatus.setup:
-        return 'Set up';
-      case ChecklistItemStatus.returned:
-        return 'Returned';
-      case ChecklistItemStatus.skipped:
-        return 'Not needed';
-    }
-  }
-
-  Future<void> _addItem(List<ChecklistItem> existing) async {
-    final uid = _uid;
-    if (uid == null || !widget.canEdit) return;
-    final controller = TextEditingController();
+    final nameController = TextEditingController(text: existingItem?.name ?? '');
+    final qtyController = TextEditingController(text: '${existingItem?.qty ?? 1}');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Add checklist item'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: ChecklistItem.maxNameLen,
-          decoration: const InputDecoration(hintText: 'Item name'),
+        title: Text(existingItem == null ? 'Add item' : 'Edit item'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameController,
+              autofocus: true,
+              maxLength: ChecklistItem.maxNameLen,
+              decoration: const InputDecoration(labelText: 'Name'),
+            ),
+            TextField(
+              controller: qtyController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(labelText: 'Quantity'),
+            ),
+          ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Add')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
         ],
       ),
     );
-    if (ok != true || controller.text.trim().isEmpty) return;
+    if (ok != true) return;
+    final name = nameController.text.trim();
+    if (name.isEmpty) return;
+    final qty = int.tryParse(qtyController.text.trim()) ?? 1;
     await ref
         .read(checklistRepositoryProvider)
         .upsertItem(
           enquiryId: widget.enquiryId,
-          name: controller.text.trim(),
-          qty: 1,
-          order: existing.isEmpty
-              ? 0
-              : existing.map((e) => e.order).reduce((a, b) => a > b ? a : b) + 1,
+          itemId: existingItem?.id,
+          name: name,
+          qty: qty.clamp(1, ChecklistItem.maxQty),
+          order:
+              existingItem?.order ??
+              (existing.isEmpty
+                  ? 0
+                  : existing.map((e) => e.order).reduce((a, b) => a > b ? a : b) + 1),
           uid: uid,
         );
+  }
+
+  Future<void> _deleteItem(ChecklistItem item) async {
+    final uid = _uid;
+    if (uid == null || !widget.canEdit) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete item?'),
+        content: Text(item.name),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await ref
+        .read(checklistRepositoryProvider)
+        .deleteItem(enquiryId: widget.enquiryId, itemId: item.id);
   }
 
   Future<void> _saveAsTemplate(List<ChecklistItem> items) async {
@@ -190,9 +155,7 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
     final uid = _uid;
     if (uid == null || !widget.canEdit) return;
     final templatesAsync = ref.read(checklistTemplatesListProvider);
-    final templates = templatesAsync.asData?.value;
-    if (templates == null) {
-      // Force a load once if the stream hasn't emitted yet.
+    if (templatesAsync.asData?.value == null) {
       await ref.read(checklistTemplatesListProvider.future);
     }
     final list =
@@ -201,7 +164,7 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
     if (list.isEmpty) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('No checklist templates yet')));
+      ).showSnackBar(const SnackBar(content: Text('No item templates yet')));
       return;
     }
     final chosen = await showModalBottomSheet<ChecklistTemplate>(
@@ -265,102 +228,48 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
     return asyncItems.when(
       loading: () => const EnquiryDetailSection(
         eyebrow: 'Ops',
-        title: 'Checklist',
+        title: 'Items',
         children: [LinearProgressIndicator()],
       ),
       error: (e, _) => EnquiryDetailSection(
         eyebrow: 'Ops',
-        title: 'Checklist',
-        children: [Text('Could not load checklist: $e')],
+        title: 'Items',
+        children: [Text('Could not load items: $e')],
       ),
       data: (items) {
-        final progress = ChecklistProgress.fromItems(items, eventDayPassed: _eventDayPassed);
+        if (items.isEmpty && widget.canEdit && !_prefillAttempted) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _maybePrefill());
+        }
         final theme = Theme.of(context);
         return EnquiryDetailSection(
           eyebrow: 'Ops',
-          title: 'Checklist',
+          title: 'Items',
           trailing: widget.canEdit
               ? Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (items.isNotEmpty)
-                      IconButton(
-                        tooltip: 'Add items from template…',
-                        icon: const Icon(Icons.playlist_add),
-                        onPressed: () => _addFromTemplate(items),
-                      ),
+                    IconButton(
+                      tooltip: 'Add items from template…',
+                      icon: const Icon(Icons.playlist_add),
+                      onPressed: () => _addFromTemplate(items),
+                    ),
                     IconButton(
                       tooltip: 'Add item',
                       icon: const Icon(Icons.add),
-                      onPressed: () => _addItem(items),
+                      onPressed: () => _addOrEditItem(items),
                     ),
                   ],
                 )
               : null,
           children: [
-            if (items.isEmpty) ...[
-              Text('No checklist yet for this booking.', style: theme.textTheme.bodyMedium),
-              if (widget.canEdit) ...[
-                const SizedBox(height: AppTokens.space3),
-                FilledButton.tonal(
-                  onPressed: _starting ? null : _startChecklist,
-                  child: Text(_starting ? 'Starting…' : 'Start checklist'),
-                ),
-              ],
-            ] else ...[
-              Text(
-                '${progress.packed} / ${progress.total} packed · ${progress.done} done',
-                style: theme.textTheme.labelLarge,
+            if (_prefilling)
+              const Padding(
+                padding: EdgeInsets.only(bottom: AppTokens.space3),
+                child: LinearProgressIndicator(),
               ),
-              const SizedBox(height: AppTokens.space2),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: progress.total == 0 ? 0 : progress.packed / progress.total,
-                  minHeight: 6,
-                ),
-              ),
-              if (progress.unreturned > 0) ...[
-                const SizedBox(height: AppTokens.space3),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(AppTokens.space3),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.errorContainer.withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(AppTokens.space2),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.warning_amber_rounded, color: theme.colorScheme.error),
-                      const SizedBox(width: AppTokens.space2),
-                      Expanded(
-                        child: Text(
-                          '${progress.unreturned} items not returned',
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: theme.colorScheme.error,
-                          ),
-                        ),
-                      ),
-                      if (widget.canEdit)
-                        TextButton(
-                          onPressed: () async {
-                            final uid = _uid;
-                            if (uid == null) return;
-                            await ref
-                                .read(checklistRepositoryProvider)
-                                .markAllReturned(
-                                  enquiryId: widget.enquiryId,
-                                  items: items,
-                                  uid: uid,
-                                );
-                          },
-                          child: const Text('Mark all returned'),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: AppTokens.space3),
+            if (items.isEmpty)
+              Text('Add the items needed for this event', style: theme.textTheme.bodyMedium)
+            else ...[
               if (widget.canEdit)
                 ReorderableListView.builder(
                   shrinkWrap: true,
@@ -373,25 +282,18 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
                     return ReorderableDelayedDragStartListener(
                       key: ValueKey(item.id),
                       index: index,
-                      child: _ChecklistTile(
+                      child: _ItemTile(
                         item: item,
-                        statusLabel: _labelFor(item.status),
-                        highlightUnreturned: item.status.isUnreturned && _eventDayPassed,
-                        onTap: () => _cycle(item),
-                        onLongPress: () => _pickStatus(item),
-                        dragHandle: true,
+                        canEdit: true,
+                        onEdit: () => _addOrEditItem(items, existingItem: item),
+                        onDelete: () => _deleteItem(item),
                       ),
                     );
                   },
                 )
               else
                 for (final item in items)
-                  _ChecklistTile(
-                    key: ValueKey(item.id),
-                    item: item,
-                    statusLabel: _labelFor(item.status),
-                    highlightUnreturned: item.status.isUnreturned && _eventDayPassed,
-                  ),
+                  _ItemTile(key: ValueKey(item.id), item: item, canEdit: false),
               if (widget.userRole == UserRole.admin) ...[
                 const SizedBox(height: AppTokens.space2),
                 TextButton.icon(
@@ -408,41 +310,41 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
   }
 }
 
-class _ChecklistTile extends StatelessWidget {
-  const _ChecklistTile({
+class _ItemTile extends StatelessWidget {
+  const _ItemTile({
     super.key,
     required this.item,
-    required this.statusLabel,
-    this.highlightUnreturned = false,
-    this.onTap,
-    this.onLongPress,
-    this.dragHandle = false,
+    required this.canEdit,
+    this.onEdit,
+    this.onDelete,
   });
 
   final ChecklistItem item;
-  final String statusLabel;
-  final bool highlightUnreturned;
-  final VoidCallback? onTap;
-  final VoidCallback? onLongPress;
-  final bool dragHandle;
+  final bool canEdit;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: dragHandle
-          ? Icon(Icons.drag_handle, color: theme.colorScheme.onSurfaceVariant)
-          : null,
-      title: Text('${item.name}${item.qty > 1 ? ' ×${item.qty}' : ''}'),
-      subtitle: item.note != null && item.note!.isNotEmpty ? Text(item.note!) : null,
-      trailing: Chip(
-        label: Text(statusLabel),
-        visualDensity: VisualDensity.compact,
-        backgroundColor: highlightUnreturned ? theme.colorScheme.errorContainer : null,
+      leading: canEdit ? Icon(Icons.drag_handle, color: theme.colorScheme.onSurfaceVariant) : null,
+      title: Text(item.name),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('× ${item.qty}', style: theme.textTheme.titleMedium),
+          if (canEdit) ...[
+            IconButton(tooltip: 'Edit', icon: const Icon(Icons.edit_outlined), onPressed: onEdit),
+            IconButton(
+              tooltip: 'Delete',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: onDelete,
+            ),
+          ],
+        ],
       ),
-      onTap: onTap,
-      onLongPress: onLongPress,
     );
   }
 }

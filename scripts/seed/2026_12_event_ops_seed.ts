@@ -26,10 +26,10 @@ const EXPENSE_CATEGORIES: Array<{ value: string; label: string; order: number }>
 ];
 
 const DEFAULT_CHECKLIST_ITEMS = [
-  { name: "Balloon arch", qty: 1, note: "" },
-  { name: "LED letters", qty: 1, note: "" },
-  { name: "Extension cords", qty: 2, note: "" },
-  { name: "Tape / ties", qty: 1, note: "" },
+  { name: "Balloon arch", qty: 1 },
+  { name: "LED letters", qty: 1 },
+  { name: "Extension cords", qty: 2 },
+  { name: "Tape / ties", qty: 1 },
 ];
 
 async function seedExpenseCategories(): Promise<string[]> {

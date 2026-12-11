@@ -31,29 +31,14 @@ class ChecklistRepository {
     });
   }
 
-  Future<void> setStatus({
-    required String enquiryId,
-    required String itemId,
-    required ChecklistItemStatus status,
-    required String uid,
-  }) async {
-    await _col(enquiryId).doc(itemId).update({
-      'status': status.value,
-      'updatedAt': FieldValue.serverTimestamp(),
-      'updatedBy': uid,
-    });
-  }
-
   Future<void> upsertItem({
     required String enquiryId,
     String? itemId,
     required String name,
     required int qty,
-    String? note,
     required int order,
     required String uid,
     bool fromTemplate = false,
-    ChecklistItemStatus status = ChecklistItemStatus.todo,
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) throw ArgumentError('name required');
@@ -62,12 +47,6 @@ class ChecklistRepository {
           ? trimmed.substring(0, ChecklistItem.maxNameLen)
           : trimmed,
       'qty': qty.clamp(1, ChecklistItem.maxQty),
-      'note': (note ?? '').trim().isEmpty
-          ? null
-          : (note!.trim().length > ChecklistItem.maxNoteLen
-                ? note.trim().substring(0, ChecklistItem.maxNoteLen)
-                : note.trim()),
-      'status': status.value,
       'order': order,
       'fromTemplate': fromTemplate,
       'updatedAt': FieldValue.serverTimestamp(),
@@ -78,6 +57,7 @@ class ChecklistRepository {
       data['createdBy'] = uid;
       await _col(enquiryId).doc().set(data);
     } else {
+      // Do not touch legacy status/note keys on old docs.
       await _col(enquiryId).doc(itemId).update(data);
     }
   }
@@ -102,25 +82,6 @@ class ChecklistRepository {
     await batch.commit();
   }
 
-  Future<void> markAllReturned({
-    required String enquiryId,
-    required Iterable<ChecklistItem> items,
-    required String uid,
-  }) async {
-    final batch = _db.batch();
-    var writes = 0;
-    for (final item in items) {
-      if (!item.status.isUnreturned) continue;
-      batch.update(_col(enquiryId).doc(item.id), {
-        'status': ChecklistItemStatus.returned.value,
-        'updatedAt': FieldValue.serverTimestamp(),
-        'updatedBy': uid,
-      });
-      writes++;
-    }
-    if (writes > 0) await batch.commit();
-  }
-
   /// Prefill from template items when the checklist subcollection is empty.
   Future<int> startFromTemplate({
     required String enquiryId,
@@ -139,8 +100,6 @@ class ChecklistRepository {
             ? t.name.trim().substring(0, ChecklistItem.maxNameLen)
             : t.name.trim(),
         'qty': t.qty.clamp(1, ChecklistItem.maxQty),
-        if (t.note != null && t.note!.trim().isNotEmpty) 'note': t.note!.trim(),
-        'status': ChecklistItemStatus.todo.value,
         'order': order++,
         'fromTemplate': true,
         'createdAt': FieldValue.serverTimestamp(),
@@ -170,10 +129,10 @@ class ChecklistRepository {
     var order = startOrder;
     for (final t in toAdd) {
       batch.set(_col(enquiryId).doc(), {
-        'name': t.name.trim(),
+        'name': t.name.trim().length > ChecklistItem.maxNameLen
+            ? t.name.trim().substring(0, ChecklistItem.maxNameLen)
+            : t.name.trim(),
         'qty': t.qty.clamp(1, ChecklistItem.maxQty),
-        if (t.note != null && t.note!.trim().isNotEmpty) 'note': t.note!.trim(),
-        'status': ChecklistItemStatus.todo.value,
         'order': order++,
         'fromTemplate': true,
         'createdAt': FieldValue.serverTimestamp(),

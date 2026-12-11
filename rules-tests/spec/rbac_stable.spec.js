@@ -2909,7 +2909,6 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
     const checklistItem = (uid, overrides = {}) => ({
       name: 'Balloon arch',
       qty: 1,
-      status: 'todo',
       order: 0,
       fromTemplate: true,
       createdAt: FV().serverTimestamp(),
@@ -2942,7 +2941,6 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
           .set({
             name: 'X',
             qty: 1,
-            status: 'todo',
             order: 0,
             fromTemplate: false,
             createdAt: new Date(),

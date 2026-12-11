@@ -715,7 +715,6 @@ export {
   onEnquiryWrittenSyncEventOS,
   onEnquiryFinancialWrittenSyncEventOS,
 } from "./eventosSync";
-export { onChecklistWritten } from "./checklistCounters";
 export {
   onExpenseWritten,
   onFinancialSummaryWrittenForExpenses,

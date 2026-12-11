@@ -672,32 +672,48 @@ service cloud.firestore {
         return raw in ['approved', 'completed', 'confirmed', 'scheduled'];
       }
 
-      function isValidChecklistItem() {
+      // Create: name+qty only. Update: may leave legacy status/note untouched.
+      function checklistItemCoreOk() {
         let d = request.resource.data;
-        return d.keys().hasOnly([
-            'name', 'qty', 'note', 'status', 'order', 'fromTemplate',
-            'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
-          ])
-          && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        return d.name is string && d.name.size() > 0 && d.name.size() <= 80
           && d.qty is int && d.qty >= 1 && d.qty <= 999
-          && d.status in ['todo', 'packed', 'loaded', 'setup', 'returned', 'skipped']
           && d.order is int
           && d.fromTemplate is bool
           && d.updatedBy == request.auth.uid
-          && d.updatedAt == request.time
-          && (!('note' in d) || d.note == null || (d.note is string && d.note.size() <= 200));
+          && d.updatedAt == request.time;
+      }
+
+      function isValidChecklistItemCreate() {
+        return request.resource.data.keys().hasOnly([
+            'name', 'qty', 'order', 'fromTemplate',
+            'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+          ])
+          && checklistItemCoreOk();
+      }
+
+      function isValidChecklistItemUpdate() {
+        let d = request.resource.data;
+        return d.keys().hasOnly([
+            'name', 'qty', 'order', 'fromTemplate',
+            'createdAt', 'createdBy', 'updatedAt', 'updatedBy',
+            // Legacy fields — allowed only if unchanged.
+            'status', 'note'
+          ])
+          && checklistItemCoreOk()
+          && (!('status' in d) || !('status' in resource.data) || d.status == resource.data.status)
+          && (!('note' in d) || !('note' in resource.data) || d.note == resource.data.note);
       }
 
       match /checklist/{itemId} {
         allow read: if isAdmin() || isAssignedStaff();
         allow create: if (isAdmin() || isAssignedStaffAfter())
           && isBookingStatus(parentBookingStatusAfter())
-          && isValidChecklistItem()
+          && isValidChecklistItemCreate()
           && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.createdAt == request.time;
         allow update: if (isAdmin() || isAssignedStaff())
           && isBookingStatus(parentBookingStatus())
-          && isValidChecklistItem()
+          && isValidChecklistItemUpdate()
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.createdAt == resource.data.createdAt;
         allow delete: if (isAdmin() || isAssignedStaff())

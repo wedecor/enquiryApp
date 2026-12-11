@@ -6,7 +6,7 @@ import '../../../../core/theme/tokens.dart';
 import '../../../enquiries/data/checklist_templates_repository.dart';
 import '../../../enquiries/domain/checklist_template.dart';
 
-/// Settings → Checklist templates (admin). One template per event type + default.
+/// Settings → Item templates (admin). One template per event type + default.
 class ChecklistTemplatesScreen extends ConsumerWidget {
   const ChecklistTemplatesScreen({super.key});
 
@@ -14,7 +14,7 @@ class ChecklistTemplatesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(checklistTemplatesListProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Checklist templates')),
+      appBar: AppBar(title: const Text('Item templates')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _edit(context, ref, ChecklistTemplate.defaultId, const []),
         icon: const Icon(Icons.add),

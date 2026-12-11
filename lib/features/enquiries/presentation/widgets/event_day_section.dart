@@ -11,7 +11,6 @@ import '../../../../core/services/firestore_service.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../../../shared/models/user_model.dart';
 import '../../data/checklist_repository.dart';
-import '../../domain/checklist_item.dart';
 import '../../domain/enquiry_location.dart';
 import '../../domain/event_day.dart';
 import '../../domain/event_functions.dart';
@@ -171,16 +170,7 @@ class _EventDaySectionState extends ConsumerState<EventDaySection> {
       locationLabel: loc,
       mapsUrl: maps?.toString(),
       sheet: sheet,
-      checklist: items
-          .map(
-            (i) => (
-              name: i.name,
-              qty: i.qty,
-              done: i.status.countsAsDone || i.status.countsAsPackedOrFurther,
-              skipped: i.status == ChecklistItemStatus.skipped,
-            ),
-          )
-          .toList(),
+      checklist: items.map((i) => (name: i.name, qty: i.qty)).toList(),
     );
     if (!mounted) return;
     final action = await showModalBottomSheet<String>(

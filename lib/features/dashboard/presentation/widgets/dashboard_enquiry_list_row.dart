@@ -154,7 +154,6 @@ class DashboardEnquiryListRow extends ConsumerWidget {
       ),
       amountPending: ref.watch(isAdminProvider) && isApprovedAmountPending(data),
       setupChipLabel: setupChipLabel(EventDaySheet.fromEnquiry(data)),
-      unreturnedCount: unreturnedBadgeCount(data, DateTime.now()),
       onTap: () => actions.onView(enquiryId),
       onLongPress: sheetActions.isEmpty
           ? null

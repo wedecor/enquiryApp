@@ -297,31 +297,6 @@ int eventDayOffset(DateTime eventDate, DateTime now) {
   return _istCalendarDay(eventDate).difference(_istCalendarDay(now)).inDays;
 }
 
-/// Last event calendar day for a booking (max of `functions` days / legacy `eventDate`).
-DateTime? lastBookingEventDay(Map<String, dynamic> data) {
-  final days = functionDaysOf(data);
-  if (days.isEmpty) return null;
-  return days.last;
-}
-
-/// Server stamp: prefer `checklistOut`, else legacy `checklistUnreturned`.
-int checklistOutCount(Map<String, dynamic> data) {
-  final out = data['checklistOut'];
-  if (out is num) return out.toInt();
-  final legacy = data['checklistUnreturned'];
-  if (legacy is num) return legacy.toInt();
-  return 0;
-}
-
-/// List-row "N not returned" badge: out-count > 0 and last event day (IST) has passed.
-int unreturnedBadgeCount(Map<String, dynamic> data, DateTime now) {
-  final n = checklistOutCount(data);
-  if (n <= 0) return 0;
-  final last = lastBookingEventDay(data);
-  if (last == null) return 0;
-  return eventDayOffset(last, now) < 0 ? n : 0;
-}
-
 /// Past-dated enquiries stay visible: they are flagged for follow-up, never auto-closed.
 bool shouldShowInTalks(Map<String, dynamic> enquiryData) =>
     EnquiryStatus.isInTalks(enquiryData['statusValue'] as String?);

@@ -50,8 +50,8 @@ class DataIntegrationsTab extends ConsumerWidget {
             SettingsTile(
               icon: Icons.checklist_rounded,
               iconColor: AppColorScheme.chartBlue,
-              title: 'Checklist templates',
-              subtitle: 'Prefill booking checklists by event type',
+              title: 'Item templates',
+              subtitle: 'Prefill booking items by event type',
               trailing: const SettingsChevron(),
               onTap: () {
                 Navigator.of(

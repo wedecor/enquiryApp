@@ -82,7 +82,7 @@ class ChecklistTemplatesRepository {
     });
   }
 
-  /// Overwrite template for [eventTypeValue] from live checklist items (statuses reset).
+  /// Overwrite template for [eventTypeValue] from live items (name + qty only).
   Future<void> saveFromChecklistItems({
     required String eventTypeValue,
     required List<ChecklistItem> items,
@@ -90,9 +90,7 @@ class ChecklistTemplatesRepository {
   }) async {
     await save(
       eventTypeValue: eventTypeValue,
-      items: items
-          .map((e) => ChecklistTemplateItem(name: e.name, qty: e.qty, note: e.note))
-          .toList(),
+      items: items.map((e) => ChecklistTemplateItem(name: e.name, qty: e.qty)).toList(),
       uid: uid,
     );
   }
