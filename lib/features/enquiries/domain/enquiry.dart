@@ -3,6 +3,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../../core/constants/status_vocabulary.dart';
 import '../../../core/utils/enquiry_fields.dart';
+import 'enquiry_images.dart';
 
 part 'enquiry.freezed.dart';
 part 'enquiry.g.dart';
@@ -39,7 +40,8 @@ class Enquiry with _$Enquiry {
     @JsonKey(name: 'sourceValue') String? source,
     String? sourceLabel,
     String? notes,
-    @Default([]) List<String> images, // Reference image URLs from Firebase Storage
+    // Reference images: Storage paths (imagePaths) or legacy URLs (see enquiryImageRefs).
+    @Default([]) List<String> images,
     // New denormalized and search fields (optional for back-compat)
     String? customerNameLower,
     String? phoneNormalized,
@@ -84,16 +86,13 @@ class Enquiry with _$Enquiry {
       source: (data['sourceValue'] ?? data['source']) as String?,
       sourceLabel: data['sourceLabel'] as String?,
       notes: enquiryNotesFrom(data),
-      images:
-          (data['images'] as List<dynamic>?)
-              ?.map((e) => e.toString())
-              .where((url) => url.isNotEmpty)
-              .toList() ??
-          (data['referenceImages'] as List<dynamic>?)
-              ?.map((e) => e.toString())
-              .where((url) => url.isNotEmpty)
-              .toList() ??
-          [],
+      images: data['imagePaths'] != null || data['images'] != null
+          ? enquiryImageRefs(data)
+          : (data['referenceImages'] as List<dynamic>?)
+                    ?.map((e) => e.toString())
+                    .where((url) => url.isNotEmpty)
+                    .toList() ??
+                [],
       customerNameLower:
           (data['customerNameLower'] as String?) ??
           (data['customerName'] as String? ?? '').toLowerCase(),

@@ -4,12 +4,14 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../../../ui/primitives/primitives.dart';
 import 'enquiry_detail_section.dart';
+import 'enquiry_storage_image.dart';
 
-/// Reference images as rounded glass thumbnails; tap to zoom.
+/// Reference images as rounded glass thumbnails; tap to zoom. [images] are refs
+/// (Storage paths or legacy URLs, see `enquiryImageRefs`).
 class EnquiryImagesSection extends StatelessWidget {
   const EnquiryImagesSection({super.key, required this.images});
 
-  final List<dynamic> images;
+  final List<String> images;
 
   @override
   Widget build(BuildContext context) {
@@ -47,13 +49,9 @@ class EnquiryImagesSection extends StatelessWidget {
           ),
           itemCount: images.length,
           itemBuilder: (context, index) {
-            final url = images[index] as String?;
-            if (url == null || url.isEmpty) {
-              return const SizedBox.shrink();
-            }
             return StaggerIn(
               index: index,
-              child: _Thumb(url: url),
+              child: _Thumb(imageRef: images[index]),
             );
           },
         ),
@@ -63,14 +61,13 @@ class EnquiryImagesSection extends StatelessWidget {
 }
 
 class _Thumb extends StatelessWidget {
-  const _Thumb({required this.url});
+  const _Thumb({required this.imageRef});
 
-  final String url;
+  final String imageRef;
 
   @override
   Widget build(BuildContext context) {
     final s = AppSurfaces.of(context);
-    final cs = Theme.of(context).colorScheme;
     return Pressable(
       borderRadius: AppRadius.medium,
       semanticLabel: 'View reference image',
@@ -82,7 +79,10 @@ class _Thumb extends StatelessWidget {
             child: ClipRRect(
               borderRadius: AppRadius.large,
               child: InteractiveViewer(
-                child: AspectRatio(aspectRatio: 1, child: Image.network(url, fit: BoxFit.contain)),
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: EnquiryStorageImage(imageRef: imageRef, fit: BoxFit.contain),
+                ),
               ),
             ),
           ),
@@ -98,12 +98,7 @@ class _Thumb extends StatelessWidget {
           padding: const EdgeInsets.all(3),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(AppTokens.radiusMedium - 3),
-            child: Image.network(
-              url,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) =>
-                  Icon(Icons.broken_image_outlined, color: cs.onSurfaceVariant),
-            ),
+            child: EnquiryStorageImage(imageRef: imageRef),
           ),
         ),
       ),

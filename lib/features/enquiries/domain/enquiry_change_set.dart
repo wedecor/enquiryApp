@@ -8,6 +8,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../core/constants/status_vocabulary.dart';
 import '../../../core/utils/enquiry_fields.dart';
+import 'enquiry_images.dart';
 import 'enquiry_location.dart';
 import 'event_functions.dart';
 
@@ -283,7 +284,8 @@ bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month 
 /// (from a Firestore document), so both sides are normalized the same way:
 /// text is trimmed (empty = `null`), email lower-cased, dates are `yyyy-MM-dd`
 /// calendar days, money is `double?`, functions are one canonical sorted string
-/// (null for a plain single event) and images are a list of URLs.
+/// (null for a plain single event) and images are refs (Storage paths, or legacy
+/// URLs — see `enquiryImageRefs`).
 typedef EnquiryEditValues = Map<String, Object?>;
 
 /// Keys of an [EnquiryEditValues] snapshot.
@@ -450,7 +452,6 @@ const String kEnquiryEditDefaultSource = 'instagram';
 EnquiryEditValues enquiryEditValuesFromData(Map<String, dynamic> data) {
   final guestRaw = data['guestCount'];
   final source = _text(data['sourceValue'] ?? data['source']) ?? kEnquiryEditDefaultSource;
-  final rawImages = data['images'];
   final functions = functionsOf(data);
   return enquiryEditValues(
     name: data['customerName'] as String?,
@@ -467,12 +468,7 @@ EnquiryEditValues enquiryEditValuesFromData(Map<String, dynamic> data) {
     notes: enquiryNotesFrom(data),
     source: source,
     priority: (data['priorityValue'] ?? data['priority']) as String?,
-    images: rawImages is List
-        ? [
-            for (final e in rawImages)
-              if (e.toString().isNotEmpty) e.toString(),
-          ]
-        : const [],
+    images: enquiryImageRefs(data),
     totalCost: _asDouble(data['totalCost']),
     advancePaid: _asDouble(data['advancePaid']),
     quotedAmount: _asDouble(data['quotedAmount']),

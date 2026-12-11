@@ -7,9 +7,9 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/logging/logger.dart';
 
 /// Uploads enquiry reference images to Firebase Storage under
-/// `enquiries/{enquiryId}/images/` and returns their download URLs.
+/// `enquiries/{enquiryId}/images/` and returns their Storage paths (stored in
+/// `imagePaths`; no permanent download URLs are saved).
 ///
-/// Moved unchanged out of `EnquiryFormScreen` so the screen is layout-only.
 /// A failure on one file is reported through [onError] and the rest continue.
 class EnquiryImageUploader {
   const EnquiryImageUploader();
@@ -20,7 +20,7 @@ class EnquiryImageUploader {
     void Function(XFile file, Object error)? onError,
   }) async {
     final storage = FirebaseStorage.instance;
-    final List<String> downloadUrls = [];
+    final List<String> paths = [];
 
     for (final xfile in images) {
       try {
@@ -45,9 +45,8 @@ class EnquiryImageUploader {
           final uint8List = bytes;
 
           final task = await ref.putData(uint8List, metadata);
-          final url = await task.ref.getDownloadURL();
-          downloadUrls.add(url);
-          Log.d('EnquiryFormScreen image uploaded', data: {'fileName': fileName, 'url': url});
+          paths.add(task.ref.fullPath);
+          Log.d('EnquiryFormScreen image uploaded', data: {'fileName': fileName});
         } else {
           // For mobile, use File
           final file = File(xfile.path);
@@ -64,9 +63,8 @@ class EnquiryImageUploader {
           final metadata = SettableMetadata(contentType: contentType);
 
           final task = await ref.putFile(file, metadata);
-          final url = await task.ref.getDownloadURL();
-          downloadUrls.add(url);
-          Log.d('EnquiryFormScreen image uploaded', data: {'fileName': fileName, 'url': url});
+          paths.add(task.ref.fullPath);
+          Log.d('EnquiryFormScreen image uploaded', data: {'fileName': fileName});
         }
       } catch (e) {
         Log.e('Error uploading image ${xfile.name}', error: e);
@@ -75,7 +73,7 @@ class EnquiryImageUploader {
       }
     }
 
-    return downloadUrls;
+    return paths;
   }
 
   @visibleForTesting

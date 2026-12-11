@@ -2093,6 +2093,69 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
     });
   });
 
+  describe('🖼️ imagePaths (Storage paths instead of download URLs)', () => {
+    const { arrayUnion } = require('firebase/firestore');
+    const ID = 'enquiry-assigned-to-staff';
+    const path = (file, id = ID) => `enquiries/${id}/images/${file}`;
+    const staffRef = (id = ID) =>
+      testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore().collection('enquiries').doc(id);
+    const adminRef = (id = ID) =>
+      testEnv.authenticatedContext(ADMIN_UID, { role: 'admin' }).firestore().collection('enquiries').doc(id);
+
+    test('✅ Assigned staff can add and rewrite imagePaths of their enquiry', async () => {
+      await assertSucceeds(staffRef().update({ imagePaths: arrayUnion(path('1_a.jpg')), updatedBy: STAFF_UID }));
+      await assertSucceeds(staffRef().update({ imagePaths: [path('1_a.jpg'), path('2_b.png')], updatedBy: STAFF_UID }));
+      await assertSucceeds(staffRef().update({ imagePaths: [], images: [], updatedBy: STAFF_UID }));
+    });
+
+    test('✅ 30 valid paths are allowed; ❌ 31 are denied', async () => {
+      const thirty = Array.from({ length: 30 }, (_, i) => path(`${i}.jpg`));
+      await assertSucceeds(staffRef().update({ imagePaths: thirty, updatedBy: STAFF_UID }));
+      await assertFails(adminRef().update({ imagePaths: [...thirty, path('31.jpg')] }));
+    });
+
+    test('❌ Paths of another enquiry, other folders, URLs or too-long names are denied (admin too)', async () => {
+      for (const ref of [staffRef(), adminRef()]) {
+        await assertFails(ref.update({ imagePaths: [path('a.jpg', 'enquiry-assigned-to-other')] }));
+        await assertFails(ref.update({ imagePaths: [`attachments/${ID}/a.jpg`] }));
+        await assertFails(ref.update({ imagePaths: [`enquiries/${ID}/images/a/b.jpg`] }));
+        await assertFails(ref.update({ imagePaths: [`enquiries/${ID}/images/`] }));
+        await assertFails(ref.update({ imagePaths: ['https://firebasestorage.googleapis.com/v0/b/x/o/a.jpg'] }));
+        await assertFails(ref.update({ imagePaths: [path('x'.repeat(300))] }));
+        await assertFails(ref.update({ imagePaths: [path('ok.jpg'), 42] }));
+        await assertFails(ref.update({ imagePaths: path('a.jpg') }));
+      }
+      // A later bad entry is caught, not just the first.
+      await assertFails(staffRef().update({ imagePaths: [path('1.jpg'), path('2.jpg'), path('3.jpg', 'other')] }));
+    });
+
+    test('❌ Staff cannot touch imagePaths of an enquiry assigned to someone else', async () => {
+      await assertFails(
+        staffRef('enquiry-assigned-to-other').update({
+          imagePaths: [path('a.jpg', 'enquiry-assigned-to-other')],
+          updatedBy: STAFF_UID,
+        })
+      );
+    });
+
+    test('✅ Unrelated edits pass even if an old doc holds odd imagePaths', async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context.firestore().collection('enquiries').doc(ID).update({ imagePaths: ['legacy/odd.jpg'] });
+      });
+      await assertSucceeds(staffRef().update({ notes: 'call back', updatedBy: STAFF_UID }));
+    });
+
+    test('✅ Admin create may carry valid imagePaths; ❌ invalid ones are denied', async () => {
+      const db = testEnv.authenticatedContext(ADMIN_UID, { role: 'admin' }).firestore();
+      await assertSucceeds(
+        db.collection('enquiries').doc('new-1').set({ customerName: 'N', imagePaths: [path('a.jpg', 'new-1')] })
+      );
+      await assertFails(
+        db.collection('enquiries').doc('new-2').set({ customerName: 'N', imagePaths: [path('a.jpg', 'new-1')] })
+      );
+    });
+  });
+
   describe('History Validation & Immutability Rules', () => {
     test('✅ Valid history entry succeeds (string, num, timestamp, null); extra/oversize fields fail', async () => {
       const { serverTimestamp, Timestamp } = require('firebase/firestore');

@@ -29,6 +29,7 @@ const List<String> staffEditableFields = [
   'priorityValue',
   'priorityLabel',
   'images',
+  'imagePaths',
   'statusValue',
   'statusLabel',
   'statusUpdatedAt',

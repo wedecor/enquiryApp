@@ -8,6 +8,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../../../ui/primitives/primitives.dart';
 import 'enquiry_form_section.dart';
+import 'enquiry_storage_image.dart';
 import 'form/enquiry_image_thumb.dart';
 
 /// Reference image upload and preview section for the enquiry form.
@@ -15,14 +16,16 @@ class EnquiryFormImagesSection extends StatelessWidget {
   const EnquiryFormImagesSection({
     super.key,
     required this.selectedImages,
-    required this.existingImageUrls,
+    required this.existingImages,
     required this.onPickImages,
     required this.onRemoveImage,
     required this.onRemoveExistingImage,
   });
 
   final List<XFile> selectedImages;
-  final List<String> existingImageUrls;
+
+  /// Storage paths or legacy URLs (see `enquiryImageRefs`).
+  final List<String> existingImages;
   final VoidCallback onPickImages;
   final ValueChanged<int> onRemoveImage;
   final ValueChanged<int> onRemoveExistingImage;
@@ -63,8 +66,8 @@ class EnquiryFormImagesSection extends StatelessWidget {
           ),
         ],
         const SizedBox(height: AppTokens.space5),
-        _GroupLabel('Existing Images (${existingImageUrls.length})'),
-        if (existingImageUrls.isEmpty)
+        _GroupLabel('Existing Images (${existingImages.length})'),
+        if (existingImages.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: AppTokens.space2),
             child: Text(
@@ -78,20 +81,10 @@ class EnquiryFormImagesSection extends StatelessWidget {
         else ...[
           const SizedBox(height: AppTokens.space2),
           _ThumbGrid(
-            count: existingImageUrls.length,
+            count: existingImages.length,
             itemBuilder: (index) => EnquiryImageThumb(
               onRemove: () => onRemoveExistingImage(index),
-              image: Image.network(
-                existingImageUrls[index],
-                fit: BoxFit.cover,
-                loadingBuilder: (context, child, loadingProgress) {
-                  if (loadingProgress == null) return child;
-                  return const Center(child: CircularProgressIndicator(strokeWidth: 2));
-                },
-                errorBuilder: (context, error, stackTrace) {
-                  return const Icon(Icons.error);
-                },
-              ),
+              image: EnquiryStorageImage(imageRef: existingImages[index]),
             ),
           ),
         ],

@@ -27,6 +27,7 @@ import '../../data/customer_lookup_service.dart';
 import '../../data/enquiry_image_uploader.dart';
 import '../../domain/booking_amounts.dart';
 import '../../domain/enquiry_change_set.dart';
+import '../../domain/enquiry_images.dart';
 import '../../domain/enquiry_lifecycle.dart';
 import '../../domain/enquiry_location.dart';
 import '../../domain/enquiry_prefill.dart';
@@ -279,7 +280,7 @@ class _EnquiryFormScreenState extends ConsumerState<EnquiryFormScreen>
       ),
       EnquiryFormImagesSection(
         selectedImages: _selectedImages,
-        existingImageUrls: _existingImageUrls,
+        existingImages: _existingImages,
         onPickImages: _pickImages,
         onRemoveImage: _removeImage,
         onRemoveExistingImage: _removeExistingImage,

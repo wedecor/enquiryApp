@@ -1,9 +1,11 @@
 import { logger } from "firebase-functions/v2";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { getStorage } from "firebase-admin/storage";
 import { enforceRateLimit, RATE_LIMITS } from "./rateLimit";
 import { requireActiveAdmin } from "./auth";
 import { normalizePhone } from "./customers";
+import { enquiryImagePath, enquiryImageSources, parseEnquiryImagePath } from "./enquiryImages";
 import { eventFunctionsOf, functionLabel, istDayKey, mainFunctionOf, type EventFunction } from "./eventFunctions";
 import { IST_OFFSET_MS } from "./istTime";
 import { skipPendingReminders } from "./skipReminders";
@@ -348,6 +350,47 @@ export type MergeResult = {
 
 type Caller = { uid: string; email?: string | null };
 
+/** Copies one Storage object (default bucket). Injected in tests. */
+export type CopyImage = (fromPath: string, toPath: string) => Promise<void>;
+
+const copyInDefaultBucket: CopyImage = async (fromPath, toPath) => {
+  const bucket = getStorage().bucket();
+  await bucket.file(fromPath).copy(bucket.file(toPath));
+};
+
+/**
+ * Copies the source's Storage images into `enquiries/{targetId}/images/` (Storage
+ * rules only let the target's assignee read files under the target's folder) and
+ * returns the target paths. Idempotent: files already listed on the target are skipped.
+ */
+async function copySourceImages(
+  source: Doc | undefined,
+  target: Doc | undefined,
+  targetId: string,
+  copyImage: CopyImage,
+): Promise<string[]> {
+  const targetPaths = enquiryImageSources(target).paths;
+  const copied: string[] = [];
+  for (const path of enquiryImageSources(source).paths) {
+    const parsed = parseEnquiryImagePath(path);
+    if (!parsed) {
+      logger.warn("mergeDuplicateEnquiry: skipped image outside enquiries/*/images", { path });
+      continue;
+    }
+    const dest = parsed.enquiryId === targetId ? path : enquiryImagePath(targetId, parsed.fileName);
+    if (!targetPaths.includes(dest) && dest !== path) {
+      try {
+        await copyImage(path, dest);
+      } catch (error) {
+        logger.warn("mergeDuplicateEnquiry: could not copy image", { path, dest, error: String(error) });
+        continue;
+      }
+    }
+    if (!copied.includes(dest)) copied.push(dest);
+  }
+  return copied;
+}
+
 async function readEnquiry(
   db: FirebaseFirestore.Firestore,
   id: string,
@@ -410,6 +453,7 @@ export async function mergeDuplicateEnquiries(
   db: FirebaseFirestore.Firestore,
   input: { sourceId: string; targetId: string },
   caller: Caller,
+  deps: { copyImage?: CopyImage } = {},
 ): Promise<MergeResult> {
   const { sourceId, targetId } = input;
   validateMergeIds(sourceId, targetId);
@@ -430,6 +474,9 @@ export async function mergeDuplicateEnquiries(
 
   // Idempotent copies first: if anything below fails the source is not yet closed, and a retry is safe.
   await copySubcollections(db, sourceId, targetId);
+  const copiedImagePaths = preGuard.alreadyMerged
+    ? []
+    : await copySourceImages(pre.data, preTarget.data, targetId, deps.copyImage ?? copyInDefaultBucket);
 
   const summaryRef = (id: string) => enquiries.doc(id).collection("financial").doc("summary");
   const result: MergeResult = {
@@ -496,12 +543,15 @@ export async function mergeDuplicateEnquiries(
       const added = functionsToAdd(source, target);
       const mergedFunctions = mergedFunctionFields(target, added);
 
-      // ---- Images
-      const sourceImages = ((source.images as unknown[] | undefined) ?? [])
-        .map((e) => String(e))
-        .filter((url) => url.length > 0);
-      const targetImages = ((target.images as unknown[] | undefined) ?? []).map((e) => String(e));
-      const newImages = sourceImages.filter((url, i) => !targetImages.includes(url) && sourceImages.indexOf(url) === i);
+      // ---- Images: Storage files were copied into the target's folder (imagePaths);
+      // legacy URLs that aren't Firebase Storage links are carried over as URLs.
+      const targetSources = enquiryImageSources(target);
+      const targetImageCount = targetSources.paths.length + targetSources.urlsWithoutPath.length;
+      const newImagePaths = copiedImagePaths.filter((p) => !targetSources.paths.includes(p));
+      const newImages = enquiryImageSources(source).urlsWithoutPath.filter(
+        (url) => !targetSources.urlsWithoutPath.includes(url),
+      );
+      const imagesAdded = newImagePaths.length + newImages.length;
 
       // ---- Target
       const targetUpdate: Doc = {
@@ -525,6 +575,7 @@ export async function mergeDuplicateEnquiries(
           }),
         );
       }
+      if (newImagePaths.length > 0) targetUpdate.imagePaths = FieldValue.arrayUnion(...newImagePaths);
       if (newImages.length > 0) targetUpdate.images = FieldValue.arrayUnion(...newImages);
       tx.update(targetRef, targetUpdate);
 
@@ -561,9 +612,7 @@ export async function mergeDuplicateEnquiries(
       history(sourceId, "mergedInto", null, targetId);
       history(targetId, "mergedFrom", null, sourceId);
       if (newTargetNotes) history(targetId, "notes", targetNotes, newTargetNotes);
-      if (newImages.length > 0) {
-        history(targetId, "images", targetImages.length, targetImages.length + newImages.length);
-      }
+      if (imagesAdded > 0) history(targetId, "images", targetImageCount, targetImageCount + imagesAdded);
       if (added.length > 0) {
         history(
           targetId,
@@ -579,7 +628,7 @@ export async function mergeDuplicateEnquiries(
       }
 
       result.notesMerged = newTargetNotes != null;
-      result.imagesAdded = newImages.length;
+      result.imagesAdded = imagesAdded;
       result.functionsAdded = added.length;
     });
   }
