@@ -16,12 +16,15 @@
  * Usage:
  *   Credentials: gcloud ADC or GOOGLE_APPLICATION_CREDENTIALS (see scripts/lib/adminApp.ts)
  *   npx tsx scripts/migrations/2026_12_rederive_payment_status.ts
- *   npx tsx scripts/migrations/2026_12_rederive_payment_status.ts --apply
+ *   npx tsx scripts/migrations/2026_12_rederive_payment_status.ts --apply \
+ *     --confirm-backup=gs://<bucket>/manual-YYYY-MM-DD
  */
 
 import "dotenv/config";
+import { pathToFileURL } from "node:url";
 import { adminDb as db } from "../lib/adminApp.js";
 import { FieldValue } from "firebase-admin/firestore";
+import { requireBackupConfirmation } from "./lib/migrationSafety.js";
 
 const apply = process.argv.includes("--apply");
 const BATCH_SIZE = 400;
@@ -44,6 +47,11 @@ function asAmount(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+/** Null and absent both read as undefined when comparing status strings. */
+function asOptionalString(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
 export type RederivePlan = {
   id: string;
   before: Record<string, unknown>;
@@ -58,22 +66,27 @@ export function planRederive(
   const total = asAmount(summary.totalCost);
   const advance = asAmount(summary.advancePaid);
   const derived = derivePaymentStatus(total, advance);
-  const oldValue = (summary.paymentStatusValue ?? summary.paymentStatus) as string | undefined;
-  const oldLabel = summary.paymentStatusLabel as string | undefined;
+  const oldValue =
+    asOptionalString(summary.paymentStatusValue) ?? asOptionalString(summary.paymentStatus);
+  const oldLabel = asOptionalString(summary.paymentStatusLabel);
+  const oldStatus = asOptionalString(summary.paymentStatus);
 
   const after: Record<string, unknown> = {};
   if (derived == null) {
-    if (oldValue != null || oldLabel != null || "paymentStatus" in summary) {
-      // null clears on set(merge) via the app's summaryWrite convention.
-      after.paymentStatus = null;
-      after.paymentStatusValue = null;
-      after.paymentStatusLabel = null;
-    } else {
-      return null;
-    }
+    // Plan a clear when any status field holds a non-null value OR exists as explicit null.
+    const needsClear =
+      oldValue != null ||
+      oldLabel != null ||
+      "paymentStatus" in summary ||
+      "paymentStatusValue" in summary ||
+      "paymentStatusLabel" in summary;
+    if (!needsClear) return null;
+    after.paymentStatus = FieldValue.delete();
+    after.paymentStatusValue = FieldValue.delete();
+    after.paymentStatusLabel = FieldValue.delete();
   } else {
     const label = LABELS[derived];
-    if (oldValue === derived && oldLabel === label && summary.paymentStatus === derived) {
+    if (oldValue === derived && oldLabel === label && oldStatus === derived) {
       return null;
     }
     after.paymentStatus = derived;
@@ -95,6 +108,7 @@ export function planRederive(
 }
 
 async function main() {
+  requireBackupConfirmation({ apply });
   const firestore = db();
   const snap = await firestore.collectionGroup("financial").get();
   const plans: RederivePlan[] = [];
@@ -115,6 +129,13 @@ async function main() {
         id: sample.id,
         before: sample.before,
         afterKeys: Object.keys(sample.after),
+        deletes: Object.values(sample.after).every(
+          (v) =>
+            typeof v === "object" &&
+            v !== null &&
+            typeof (v as { isEqual?: (o: unknown) => boolean }).isEqual === "function" &&
+            (v as { isEqual: (o: unknown) => boolean }).isEqual(FieldValue.delete()),
+        ),
       }),
     );
   }
@@ -140,7 +161,11 @@ async function main() {
   console.log(`Updated ${plans.length} financial/summary doc(s).`);
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+const isDirectRun =
+  !!process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isDirectRun) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
