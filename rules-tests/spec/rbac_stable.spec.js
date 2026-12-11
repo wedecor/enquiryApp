@@ -3013,6 +3013,47 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
       );
     });
   });
+
+  describe('✅ Event-day sheet (eventDay map)', () => {
+    const FV = () => require('firebase/compat/app').default.firestore.FieldValue;
+
+    test('✅ Assignee can update eventDay on own booking; invalid keys denied', async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context.firestore().collection('enquiries').doc('ed-staff').set({
+          customerName: 'ED',
+          statusValue: 'approved',
+          assignedTo: STAFF_UID,
+          eventDate: new Date('2026-12-20'),
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          createdBy: ADMIN_UID,
+        });
+      });
+      const staffDb = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
+      await assertSucceeds(
+        staffDb.collection('enquiries').doc('ed-staff').update({
+          eventDay: {
+            setupStart: '14:00',
+            readyBy: '16:30',
+            vehicle: 'Tempo',
+            crew: [{ name: 'Helper' }],
+          },
+          updatedAt: FV().serverTimestamp(),
+          updatedBy: STAFF_UID,
+        })
+      );
+      await assertFails(
+        staffDb.collection('enquiries').doc('ed-staff').update({
+          eventDay: {
+            setupStart: '14:00',
+            secretCost: 5000,
+          },
+          updatedAt: FV().serverTimestamp(),
+          updatedBy: STAFF_UID,
+        })
+      );
+    });
+  });
 });
 
 // Add test completion logging

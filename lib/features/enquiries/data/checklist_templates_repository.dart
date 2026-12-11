@@ -9,8 +9,10 @@ final checklistTemplatesRepositoryProvider = Provider<ChecklistTemplatesReposito
   return ChecklistTemplatesRepository(ref.watch(firestoreServiceProvider).firestore);
 });
 
-final checklistTemplateProvider =
-    StreamProvider.autoDispose.family<ChecklistTemplate?, String>((ref, eventTypeValue) {
+final checklistTemplateProvider = StreamProvider.autoDispose.family<ChecklistTemplate?, String>((
+  ref,
+  eventTypeValue,
+) {
   return ref.watch(checklistTemplatesRepositoryProvider).watch(eventTypeValue);
 });
 
@@ -89,13 +91,7 @@ class ChecklistTemplatesRepository {
     await save(
       eventTypeValue: eventTypeValue,
       items: items
-          .map(
-            (e) => ChecklistTemplateItem(
-              name: e.name,
-              qty: e.qty,
-              note: e.note,
-            ),
-          )
+          .map((e) => ChecklistTemplateItem(name: e.name, qty: e.qty, note: e.note))
           .toList(),
       uid: uid,
     );

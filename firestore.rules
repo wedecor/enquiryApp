@@ -100,9 +100,22 @@ service cloud.firestore {
         'customerNameLower',
         'phoneNormalized',
         'textIndex',
+        'eventDay',
         'updatedAt',
         'updatedBy'
       ];
+    }
+
+    // eventDay map on the enquiry (Part 2). Soft size checks — deep map validated lightly.
+    function isValidEventDayMap() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['eventDay'])
+        || (
+          request.resource.data.eventDay is map
+          && request.resource.data.eventDay.keys().hasOnly([
+            'setupStart', 'readyBy', 'byFunction', 'crew',
+            'vehicle', 'venueContactName', 'venueContactPhone', 'accessNotes'
+          ])
+        );
     }
 
     // Reference images as Storage paths (new uploads; legacy docs keep download URLs
@@ -478,6 +491,7 @@ service cloud.firestore {
         && isValidReviewAskedChange()
         && isNotWritingParentMoney()
         && isNotWritingChecklistCounters()
+        && isValidEventDayMap()
         && (isAdmin()
         || (
           // Staff can update if:

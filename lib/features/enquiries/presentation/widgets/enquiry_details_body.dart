@@ -21,6 +21,7 @@ import 'enquiry_detail_info_row.dart';
 import 'enquiry_detail_section.dart';
 import 'enquiry_display_labels.dart';
 import 'enquiry_images_section.dart';
+import 'event_day_section.dart';
 import 'event_details_section.dart';
 import 'event_functions_section.dart';
 import 'payment_section.dart';
@@ -89,12 +90,20 @@ class EnquiryDetailsBody extends StatelessWidget {
         enquiryData: enquiryData,
         canEdit: canEditFunctions,
       ),
+      EventDaySection(
+        enquiryId: enquiryId,
+        enquiryData: enquiryData,
+        labels: labels,
+        userRole: userRole,
+        canEdit:
+            userRole == UserRole.admin || (enquiryData['assignedTo'] as String?) == currentUserId,
+      ),
       ChecklistSection(
         enquiryId: enquiryId,
         enquiryData: enquiryData,
         userRole: userRole,
-        canEdit: userRole == UserRole.admin ||
-            (enquiryData['assignedTo'] as String?) == currentUserId,
+        canEdit:
+            userRole == UserRole.admin || (enquiryData['assignedTo'] as String?) == currentUserId,
       ),
       if (userRole == UserRole.admin)
         QuotationSection(

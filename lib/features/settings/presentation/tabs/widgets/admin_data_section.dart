@@ -54,9 +54,9 @@ class DataIntegrationsTab extends ConsumerWidget {
               subtitle: 'Prefill booking checklists by event type',
               trailing: const SettingsChevron(),
               onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => const ChecklistTemplatesScreen()),
-                );
+                Navigator.of(
+                  context,
+                ).push(MaterialPageRoute<void>(builder: (_) => const ChecklistTemplatesScreen()));
               },
             ),
             SettingsTile(

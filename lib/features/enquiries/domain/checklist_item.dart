@@ -38,8 +38,7 @@ enum ChecklistItemStatus {
       this == ChecklistItemStatus.returned || this == ChecklistItemStatus.skipped;
 
   /// After event day: still out in the field (not returned / skipped).
-  bool get isUnreturned =>
-      this == ChecklistItemStatus.setup || this == ChecklistItemStatus.loaded;
+  bool get isUnreturned => this == ChecklistItemStatus.setup || this == ChecklistItemStatus.loaded;
 
   bool get countsAsPackedOrFurther {
     const packedOn = {
@@ -99,18 +98,18 @@ class ChecklistItem {
   }
 
   Map<String, Object?> toCreateMap({required String uid, required int order}) => {
-        'name': name.trim().substring(0, name.trim().length.clamp(0, maxNameLen)),
-        'qty': qty.clamp(1, maxQty),
-        if (note != null && note!.trim().isNotEmpty)
-          'note': note!.trim().substring(0, note!.trim().length.clamp(0, maxNoteLen)),
-        'status': status.value,
-        'order': order,
-        'fromTemplate': fromTemplate,
-        'createdAt': null, // filled by caller with serverTimestamp
-        'createdBy': uid,
-        'updatedAt': null,
-        'updatedBy': uid,
-      };
+    'name': name.trim().substring(0, name.trim().length.clamp(0, maxNameLen)),
+    'qty': qty.clamp(1, maxQty),
+    if (note != null && note!.trim().isNotEmpty)
+      'note': note!.trim().substring(0, note!.trim().length.clamp(0, maxNoteLen)),
+    'status': status.value,
+    'order': order,
+    'fromTemplate': fromTemplate,
+    'createdAt': null, // filled by caller with serverTimestamp
+    'createdBy': uid,
+    'updatedAt': null,
+    'updatedBy': uid,
+  };
 }
 
 /// Progress counts for the checklist section / list badges.

@@ -1,10 +1,6 @@
 /// One row inside `checklist_templates/{eventTypeValue}.items`.
 class ChecklistTemplateItem {
-  const ChecklistTemplateItem({
-    required this.name,
-    this.qty = 1,
-    this.note,
-  });
+  const ChecklistTemplateItem({required this.name, this.qty = 1, this.note});
 
   final String name;
   final int qty;
@@ -23,19 +19,15 @@ class ChecklistTemplateItem {
   }
 
   Map<String, Object?> toMap() => {
-        'name': name.trim(),
-        'qty': qty.clamp(1, 999),
-        if (note != null && note!.trim().isNotEmpty) 'note': note!.trim(),
-      };
+    'name': name.trim(),
+    'qty': qty.clamp(1, 999),
+    if (note != null && note!.trim().isNotEmpty) 'note': note!.trim(),
+  };
 }
 
 /// Doc at `checklist_templates/{eventTypeValue}` (or `default`).
 class ChecklistTemplate {
-  const ChecklistTemplate({
-    required this.eventTypeValue,
-    required this.items,
-    this.updatedBy,
-  });
+  const ChecklistTemplate({required this.eventTypeValue, required this.items, this.updatedBy});
 
   final String eventTypeValue;
   final List<ChecklistTemplateItem> items;
@@ -61,8 +53,8 @@ class ChecklistTemplate {
   }
 
   Map<String, Object?> toWriteMap({required String uid}) => {
-        'items': items.map((e) => e.toMap()).toList(),
-        'updatedAt': null, // serverTimestamp by caller
-        'updatedBy': uid,
-      };
+    'items': items.map((e) => e.toMap()).toList(),
+    'updatedAt': null, // serverTimestamp by caller
+    'updatedBy': uid,
+  };
 }

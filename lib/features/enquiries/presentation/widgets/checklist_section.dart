@@ -70,14 +70,14 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
       final items = await ref
           .read(checklistTemplatesRepositoryProvider)
           .resolveItems(_eventTypeValue);
-      final n = await ref.read(checklistRepositoryProvider).startFromTemplate(
-            enquiryId: widget.enquiryId,
-            templateItems: items,
-            uid: uid,
-          );
+      final n = await ref
+          .read(checklistRepositoryProvider)
+          .startFromTemplate(enquiryId: widget.enquiryId, templateItems: items, uid: uid);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(n == 0 ? 'Checklist already started or template empty' : 'Added $n items')),
+        SnackBar(
+          content: Text(n == 0 ? 'Checklist already started or template empty' : 'Added $n items'),
+        ),
       );
     } finally {
       if (mounted) setState(() => _starting = false);
@@ -87,7 +87,9 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
   Future<void> _cycle(ChecklistItem item) async {
     final uid = _uid;
     if (uid == null || !widget.canEdit) return;
-    await ref.read(checklistRepositoryProvider).setStatus(
+    await ref
+        .read(checklistRepositoryProvider)
+        .setStatus(
           enquiryId: widget.enquiryId,
           itemId: item.id,
           status: item.status.nextForward,
@@ -115,12 +117,9 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
       ),
     );
     if (chosen == null) return;
-    await ref.read(checklistRepositoryProvider).setStatus(
-          enquiryId: widget.enquiryId,
-          itemId: item.id,
-          status: chosen,
-          uid: uid,
-        );
+    await ref
+        .read(checklistRepositoryProvider)
+        .setStatus(enquiryId: widget.enquiryId, itemId: item.id, status: chosen, uid: uid);
   }
 
   String _labelFor(ChecklistItemStatus s) {
@@ -161,11 +160,15 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
       ),
     );
     if (ok != true || controller.text.trim().isEmpty) return;
-    await ref.read(checklistRepositoryProvider).upsertItem(
+    await ref
+        .read(checklistRepositoryProvider)
+        .upsertItem(
           enquiryId: widget.enquiryId,
           name: controller.text.trim(),
           qty: 1,
-          order: existing.isEmpty ? 0 : existing.map((e) => e.order).reduce((a, b) => a > b ? a : b) + 1,
+          order: existing.isEmpty
+              ? 0
+              : existing.map((e) => e.order).reduce((a, b) => a > b ? a : b) + 1,
           uid: uid,
         );
   }
@@ -173,15 +176,13 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
   Future<void> _saveAsTemplate(List<ChecklistItem> items) async {
     final uid = _uid;
     if (uid == null || widget.userRole != UserRole.admin) return;
-    await ref.read(checklistTemplatesRepositoryProvider).saveFromChecklistItems(
-          eventTypeValue: _eventTypeValue,
-          items: items,
-          uid: uid,
-        );
+    await ref
+        .read(checklistTemplatesRepositoryProvider)
+        .saveFromChecklistItems(eventTypeValue: _eventTypeValue, items: items, uid: uid);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Saved as template for $_eventTypeValue')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('Saved as template for $_eventTypeValue')));
   }
 
   @override
@@ -214,10 +215,7 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
               : null,
           children: [
             if (items.isEmpty) ...[
-              Text(
-                'No checklist yet for this booking.',
-                style: theme.textTheme.bodyMedium,
-              ),
+              Text('No checklist yet for this booking.', style: theme.textTheme.bodyMedium),
               if (widget.canEdit) ...[
                 const SizedBox(height: AppTokens.space3),
                 FilledButton.tonal(
@@ -254,7 +252,9 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
                       Expanded(
                         child: Text(
                           '${progress.unreturned} items not returned',
-                          style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.error),
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.error,
+                          ),
                         ),
                       ),
                       if (widget.canEdit)
@@ -262,7 +262,9 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
                           onPressed: () async {
                             final uid = _uid;
                             if (uid == null) return;
-                            await ref.read(checklistRepositoryProvider).markAllReturned(
+                            await ref
+                                .read(checklistRepositoryProvider)
+                                .markAllReturned(
                                   enquiryId: widget.enquiryId,
                                   items: items,
                                   uid: uid,

@@ -67,9 +67,7 @@ class ChecklistTemplatesScreen extends ConsumerWidget {
             children: [
               TextField(
                 controller: idController,
-                decoration: const InputDecoration(
-                  labelText: 'Event type value (or default)',
-                ),
+                decoration: const InputDecoration(labelText: 'Event type value (or default)'),
               ),
               const SizedBox(height: AppTokens.space3),
               TextField(
@@ -102,7 +100,9 @@ class ChecklistTemplatesScreen extends ConsumerWidget {
       if (name.isEmpty) continue;
       items.add(ChecklistTemplateItem(name: name, qty: qty));
     }
-    await ref.read(checklistTemplatesRepositoryProvider).save(
+    await ref
+        .read(checklistTemplatesRepositoryProvider)
+        .save(
           eventTypeValue: idController.text.trim().isEmpty
               ? ChecklistTemplate.defaultId
               : idController.text.trim(),
