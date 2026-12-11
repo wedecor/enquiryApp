@@ -255,6 +255,16 @@ class _EnquiryFormScreenState extends ConsumerState<EnquiryFormScreen>
         // elsewhere. Admin edit shows the picker.
         showStatus: widget.mode == 'edit' && isAdmin,
       ),
+      if (widget.mode == 'create') ...[
+        const SizedBox(height: kEnquiryFieldGap),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Already spoke to the customer'),
+          subtitle: const Text('Logs a call contact; status stays New'),
+          value: _alreadySpokeToCustomer,
+          onChanged: (value) => setState(() => _alreadySpokeToCustomer = value),
+        ),
+      ],
       if (isAdmin)
         EnquiryFormFinancialFields(
           totalCostController: _totalCostController,

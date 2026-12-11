@@ -223,6 +223,44 @@ describe('RBAC Firestore Security Rules - Stabilized Tests', () => {
       );
     });
 
+    test('✅ Staff create may stamp Already-spoke contact fields (status stays new)', async () => {
+      const firebase = require('firebase/compat/app').default;
+      require('firebase/compat/firestore');
+      const FV = firebase.firestore.FieldValue;
+      const firestore = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' }).firestore();
+      const ref = firestore.collection('enquiries').doc('staff-created-spoke');
+      await assertSucceeds(
+        ref.set({
+          customerName: 'Spoke Customer',
+          customerPhone: '9876543210',
+          eventType: 'Wedding',
+          eventTypeValue: 'Wedding',
+          eventDate: new Date(),
+          statusValue: 'new',
+          statusLabel: 'New',
+          priority: 'medium',
+          priorityValue: 'medium',
+          source: 'walk_in',
+          sourceValue: 'walk_in',
+          assignedTo: STAFF_UID,
+          createdAt: FV.serverTimestamp(),
+          updatedAt: FV.serverTimestamp(),
+          createdBy: STAFF_UID,
+          firstContactAt: FV.serverTimestamp(),
+          lastContactAt: FV.serverTimestamp(),
+          contactCount: 1,
+          firstContactEstimated: false,
+        })
+      );
+      await assertSucceeds(
+        ref.collection('contacts').doc().set({
+          type: 'call',
+          at: FV.serverTimestamp(),
+          by: STAFF_UID,
+        })
+      );
+    });
+
     test('❌ Staff cannot create assigned to someone else', async () => {
       const staffContext = testEnv.authenticatedContext(STAFF_UID, { role: 'staff' });
       const firestore = staffContext.firestore();

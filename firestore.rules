@@ -196,7 +196,9 @@ service cloud.firestore {
         'assignedTo', 'assigneeName',
         'createdBy', 'createdAt', 'updatedAt', 'updatedBy',
         'customerNameLower', 'phoneNormalized', 'textIndex',
-        'occasionPerson', 'occasionReminders'
+        'occasionPerson', 'occasionReminders',
+        // Optional "Already spoke to the customer" stamp (status stays New).
+        'firstContactAt', 'lastContactAt', 'contactCount', 'firstContactEstimated'
       ];
     }
 

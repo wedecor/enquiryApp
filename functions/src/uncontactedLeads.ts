@@ -5,6 +5,7 @@ import { isActiveUserData } from "./auth";
 import { IST_OFFSET_MS, IST_TIME_ZONE, istDayStart } from "./istTime";
 import { notificationExpireAt } from "./notificationTtl";
 import { canonicalStatus, rawStatusValuesFor } from "./statusVocabulary";
+import { WEBSITE_LEAD_CREATED_BY } from "./websiteLeads";
 
 const QUERY_LIMIT = 500;
 const TWO_H_MS = 2 * 60 * 60 * 1000;
@@ -78,6 +79,9 @@ export function planUncontactedAlert(
   if (data.mergedInto) return null;
   if (canonicalStatus(data.statusValue) !== "new") return null;
   if (data.firstContactAt != null || data.lastContactAt != null) return null;
+  // Manual / staff / admin creates never alert — only website form leads.
+  // (App create stamps contact when "Already spoke" is on; this covers old builds.)
+  if (str(data.createdBy) !== WEBSITE_LEAD_CREATED_BY) return null;
 
   const createdAt = toDate(data.createdAt);
   if (!createdAt) return null;

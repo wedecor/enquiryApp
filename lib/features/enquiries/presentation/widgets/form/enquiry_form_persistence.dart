@@ -28,6 +28,8 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
   /// Once the admin picks an assignee manually, lookup won't overwrite it.
   bool _assigneeTouchedByUser = false;
   String _selectedSource = 'instagram'; // default — user changes at creation
+  /// Create mode: default ON so manual enquiries don't look "uncontacted".
+  bool _alreadySpokeToCustomer = true;
   final List<XFile> _selectedImages = [];
 
   /// Stored images: Storage paths or legacy URLs (see `enquiryImageRefs`).
@@ -760,6 +762,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       locationArea: place?.area,
       locationCity: place?.city,
       functions: functions,
+      alreadySpokeToCustomer: _alreadySpokeToCustomer,
     );
 
     // Upload reference images if any and save their Storage paths

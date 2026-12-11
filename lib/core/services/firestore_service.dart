@@ -291,6 +291,9 @@ class FirestoreService {
     List<EventFunction>? functions,
     String? enquiryId,
     Map<String, dynamic>? extraFinancialFields,
+    /// When true, stamps first/last contact and writes a `contacts` entry (type call).
+    /// Status stays New — does not promote. Used for "Already spoke to the customer".
+    bool alreadySpokeToCustomer = false,
   }) async {
     final placeId = locationPlaceId?.trim() ?? '';
     // Multi-function booking (or one function with a time / notes): write the
@@ -362,9 +365,19 @@ class FirestoreService {
       ),
       ...functionFields,
       if (extraFinancialFields != null) ...extraFinancialFields,
+      if (alreadySpokeToCustomer) ...{
+        'firstContactAt': FieldValue.serverTimestamp(),
+        'lastContactAt': FieldValue.serverTimestamp(),
+        'contactCount': 1,
+        'firstContactEstimated': false,
+      },
     };
 
-    return _createWithFinancials(enquiryData, enquiryId: enquiryId);
+    return _createWithFinancials(
+      enquiryData,
+      enquiryId: enquiryId,
+      initialContactByUid: alreadySpokeToCustomer ? createdBy : null,
+    );
   }
 
   /// Generates a new Firestore document ID under `enquiries`.
@@ -372,7 +385,14 @@ class FirestoreService {
 
   /// Writes a new enquiry (without money) and its admin-only financial summary in
   /// one batch. See [EnquiryFinancials].
-  Future<String> _createWithFinancials(Map<String, dynamic> data, {String? enquiryId}) async {
+  ///
+  /// When [initialContactByUid] is set, also appends a `contacts/{id}` entry
+  /// `{type: call, at, by}` matching [ContactLogService] (status stays New).
+  Future<String> _createWithFinancials(
+    Map<String, dynamic> data, {
+    String? enquiryId,
+    String? initialContactByUid,
+  }) async {
     final parts = EnquiryFinancials.split(data);
     final docRef = enquiryId != null
         ? _enquiriesCollection.doc(enquiryId)
@@ -383,6 +403,13 @@ class FirestoreService {
         EnquiryFinancials.ref(firestore, docRef.id),
         EnquiryFinancials.summaryWrite(parts.money),
       );
+    }
+    if (initialContactByUid != null && initialContactByUid.isNotEmpty) {
+      batch.set(docRef.collection('contacts').doc(), {
+        'type': 'call',
+        'at': FieldValue.serverTimestamp(),
+        'by': initialContactByUid,
+      });
     }
     await batch.commit();
     return docRef.id;
