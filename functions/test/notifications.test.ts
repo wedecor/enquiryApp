@@ -396,15 +396,15 @@ describe("onEnquiryWrittenNotify & notifyEnquiryEvent (emulator)", { skip: !hasE
     assert.equal(admin2Items[0].type, "enquiry_assigned");
   });
 
-  it("system actor sends to all recipients without excluding anyone", async () => {
+  it("system actor status change queues nothing", async () => {
     const beforeDoc = { ...enquiry, statusValue: "approved", assignedTo: "staff1" };
     const afterDoc = { ...enquiry, statusValue: "completed", statusUpdatedBy: "system" };
 
     const queued = await handleEnquiryWrittenNotify(db, "e3", "evt-789", beforeDoc, afterDoc, NOW);
-    assert.equal(queued, 3);
-    assert.equal((await inbox(db, "admin1")).length, 1);
-    assert.equal((await inbox(db, "admin2")).length, 1);
-    assert.equal((await inbox(db, "staff1")).length, 1);
+    assert.equal(queued, 0);
+    assert.equal((await inbox(db, "admin1")).length, 0);
+    assert.equal((await inbox(db, "admin2")).length, 0);
+    assert.equal((await inbox(db, "staff1")).length, 0);
   });
 
   it("server-only write queues nothing", async () => {
