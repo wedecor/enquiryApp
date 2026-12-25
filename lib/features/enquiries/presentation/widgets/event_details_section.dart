@@ -19,6 +19,7 @@ class EventDetailsSection extends StatelessWidget {
     required this.budgetRange,
     required this.priorityLabel,
     required this.sourceLabel,
+    this.attributionLabel,
   });
 
   final String eventTypeLabel;
@@ -27,6 +28,7 @@ class EventDetailsSection extends StatelessWidget {
   final String? budgetRange;
   final String priorityLabel;
   final String sourceLabel;
+  final String? attributionLabel;
 
   DateTime? get _date {
     final value = eventDate;
@@ -90,7 +92,7 @@ class EventDetailsSection extends StatelessWidget {
           children: [
             EnquiryDetailInfoRow(label: 'Event Type', value: eventTypeLabel),
             EnquiryDetailInfoRow(label: 'Priority', value: priorityLabel),
-            EnquiryDetailInfoRow(label: 'Source', value: sourceLabel),
+            EnquiryDetailInfoRow(label: 'Source', value: sourceLabel, subtitle: attributionLabel),
           ],
         ),
       ],

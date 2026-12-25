@@ -86,6 +86,7 @@ class EnquiryDetailsBody extends StatelessWidget {
         budgetRange: enquiryData['budgetRange'] as String?,
         priorityLabel: labels.priorityLabel,
         sourceLabel: labels.sourceLabel,
+        attributionLabel: (enquiryData['attributionLabel'] as String?)?.trim(),
       ),
       EventFunctionsSection(
         enquiryId: enquiryId,

@@ -11,6 +11,7 @@ class EnquiryDetailInfoRow extends StatelessWidget {
     required this.value,
     this.maxLines = 3,
     this.leading,
+    this.subtitle,
   });
 
   final String label;
@@ -21,6 +22,9 @@ class EnquiryDetailInfoRow extends StatelessWidget {
 
   /// Optional small visual (e.g. a status dot) before the value.
   final Widget? leading;
+
+  /// Optional secondary line under the value (e.g. website campaign tags).
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +56,18 @@ class EnquiryDetailInfoRow extends StatelessWidget {
                 Flexible(child: text),
               ],
             ),
+          if (subtitle != null && subtitle!.trim().isNotEmpty) ...[
+            const SizedBox(height: AppTokens.space1),
+            Text(
+              subtitle!,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w400,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ],
       ),
     );
