@@ -8,6 +8,8 @@ import {
   describeAttribution,
   handleWebsiteLead,
   isPaidClick,
+  loadEventTypes,
+  matchEventType,
   parseAttribution,
   parseWebsiteLead,
   resolveSourceValue,
@@ -93,6 +95,29 @@ describe("website lead parsing (pure)", () => {
       websiteLeadIdentityKey({ phoneNormalized: "", email: null, externalId: "lead-1" }),
       "external:lead-1",
     );
+  });
+});
+
+describe("website event type aliases (pure)", () => {
+  const types = [
+    { value: "valima", label: "Valima", aliases: ["walima", "waleema"] },
+    { value: "baby_shower", label: "Baby Shower", aliases: ["godh bharai", "godbharai"] },
+    { value: "haldi", label: "Haldi", aliases: ["halad"] },
+  ];
+
+  it("an alias resolves to its canonical type", () => {
+    assert.equal(matchEventType("walima", types)?.value, "valima");
+    assert.equal(matchEventType("godh bharai", types)?.value, "baby_shower");
+    assert.equal(matchEventType("godh_bharai", types)?.value, "baby_shower");
+  });
+
+  it("aliases are case- and whitespace-insensitive", () => {
+    assert.equal(matchEventType("  WALIMA  ", types)?.value, "valima");
+    assert.equal(matchEventType("Godh Bharai", types)?.value, "baby_shower");
+  });
+
+  it("an unknown word does not match", () => {
+    assert.equal(matchEventType("kitty party", types), null);
   });
 });
 
@@ -425,5 +450,49 @@ describe("websiteLead + lookupCustomer (emulator)", { skip: !hasEmulator }, () =
     assert.equal(doc.get("sourceValue"), "google_website");
     assert.equal(doc.get("sourceLabel"), "Google / Website");
     assert.equal(doc.get("attribution")?.isPaid, true);
+  });
+
+  it("an alias on an active type is stored as that type; an inactive alias is ignored", async () => {
+    const items = db.collection("dropdowns").doc("event_types").collection("items");
+    await db.collection("dropdowns").doc("event_types").set({ defaultsSeeded: true });
+    await items.doc("valima").set({
+      value: "valima",
+      label: "Valima",
+      active: true,
+      order: 1,
+      aliases: ["walima", "  WALEEMA "],
+    });
+    await items.doc("retired").set({
+      value: "retired",
+      label: "Retired",
+      active: false,
+      order: 2,
+      aliases: ["ghosttype"],
+    });
+    await items.doc("others").set({ value: "others", label: "Others", active: true, order: 3 });
+
+    const loaded = await loadEventTypes(db);
+    assert.deepEqual(loaded.map((t) => t.value), ["valima", "others"]);
+    assert.deepEqual(loaded[0].aliases, ["walima", "waleema"]);
+
+    const aliasLead = await handleWebsiteLead(db, payload({ externalId: "lead-alias-walima", type: "walima" }), NOW);
+    assert.equal(aliasLead.status, 201);
+    const aliasDoc = await db.collection("enquiries").doc("web_lead-alias-walima").get();
+    assert.equal(aliasDoc.get("eventTypeValue"), "valima");
+    assert.equal(aliasDoc.get("eventTypeLabel"), "Valima");
+
+    const inactiveLead = await handleWebsiteLead(db, payload({ externalId: "lead-alias-ghost", type: "ghosttype" }), NOW);
+    assert.equal(inactiveLead.status, 201);
+    const inactiveDoc = await db.collection("enquiries").doc("web_lead-alias-ghost").get();
+    assert.equal(inactiveDoc.get("eventTypeValue"), "others");
+    assert.match(String(inactiveDoc.get("notes")), /Event type on website: ghosttype/);
+  });
+
+  it("an unknown word still falls to Others with the note", async () => {
+    const res = await handleWebsiteLead(db, payload({ externalId: "lead-unknown-type", type: "Kitty Party" }), NOW);
+    assert.equal(res.status, 201);
+    const doc = await db.collection("enquiries").doc("web_lead-unknown-type").get();
+    assert.equal(doc.get("eventTypeValue"), "others");
+    assert.match(String(doc.get("notes")), /Event type on website: Kitty Party/);
   });
 });

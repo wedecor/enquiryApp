@@ -35,15 +35,15 @@ const OTHER_EVENT_TYPE = { value: "others", label: "Others" };
 
 /** Same list as DropdownDefaults.eventTypes (lib/core/constants/dropdown_defaults.dart). */
 const DEFAULT_EVENT_TYPES: EventTypeOption[] = [
-  { value: "wedding", label: "Wedding" },
-  { value: "birthday", label: "Birthday" },
-  { value: "corporate_event", label: "Corporate Event" },
-  { value: "haldi", label: "Haldi" },
-  { value: "anniversary", label: "Anniversary" },
-  { value: "others", label: "Others" },
+  { value: "wedding", label: "Wedding", aliases: [] },
+  { value: "birthday", label: "Birthday", aliases: [] },
+  { value: "corporate_event", label: "Corporate Event", aliases: [] },
+  { value: "haldi", label: "Haldi", aliases: ["halad", "pithi", "turmeric"] },
+  { value: "anniversary", label: "Anniversary", aliases: [] },
+  { value: "others", label: "Others", aliases: [] },
 ];
 
-export type EventTypeOption = { value: string; label: string };
+export type EventTypeOption = { value: string; label: string; aliases?: string[] };
 
 export type WebsitePlacePayload = {
   placeId?: unknown;
@@ -309,13 +309,33 @@ function slug(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
 
-/** Matches the website's event type (a value or a label) to an app event type. */
+/** Lowercased, trimmed aliases. Non-strings and blanks are dropped. */
+export function readEventTypeAliases(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const alias = item.trim().toLowerCase();
+    if (!alias || seen.has(alias)) continue;
+    seen.add(alias);
+    out.push(alias);
+  }
+  return out;
+}
+
+function optionAliases(option: EventTypeOption): string[] {
+  return option.aliases ?? [];
+}
+
+/** Matches the website's event type (a value, a label, or an alias) to an app event type. */
 export function matchEventType(raw: string, options: readonly EventTypeOption[]): EventTypeOption | null {
   const key = slug(raw);
   if (!key) return null;
   return (
     options.find((o) => o.value === raw) ??
     options.find((o) => slug(o.value) === key || slug(o.label) === key) ??
+    options.find((o) => optionAliases(o).some((alias) => slug(alias) === key)) ??
     null
   );
 }
@@ -328,12 +348,18 @@ export async function loadEventTypes(db: FirebaseFirestore.Firestore): Promise<E
     const data = d.data();
     const value = typeof data.value === "string" && data.value.trim() ? data.value.trim() : d.id;
     const label = typeof data.label === "string" && data.label.trim() ? data.label.trim() : value;
-    return { value, label, active: data.active !== false, order: Number(data.order) || 0 };
+    return {
+      value,
+      label,
+      aliases: readEventTypeAliases(data.aliases),
+      active: data.active !== false,
+      order: Number(data.order) || 0,
+    };
   });
   const items = all
     .filter((d) => d.active)
     .sort((a, b) => a.order - b.order)
-    .map(({ value, label }) => ({ value, label }));
+    .map(({ value, label, aliases }) => ({ value, label, aliases }));
   // Until an admin opens Dropdown Manager (which saves the built-ins once and sets
   // `defaultsSeeded`), the built-ins aren't stored: show them alongside saved items.
   if (groupSnap.get("defaultsSeeded") !== true) {
