@@ -4,8 +4,13 @@ import { handleLookupCustomer } from "../src/customers";
 import { RATE_LIMITS } from "../src/rateLimit";
 import {
   consumeWebsiteLeadRateLimits,
+  deriveSourceValue,
+  describeAttribution,
   handleWebsiteLead,
+  isPaidClick,
+  parseAttribution,
   parseWebsiteLead,
+  resolveSourceValue,
   secretMatches,
   websiteLeadIdentityKey,
   WebsiteLeadPayload,
@@ -88,6 +93,68 @@ describe("website lead parsing (pure)", () => {
       websiteLeadIdentityKey({ phoneNormalized: "", email: null, externalId: "lead-1" }),
       "external:lead-1",
     );
+  });
+});
+
+describe("website lead attribution (pure)", () => {
+  const metaAd = parseAttribution({
+    utmSource: "facebook",
+    utmMedium: "paid",
+    utmCampaign: "occasions_dec26",
+    utmContent: "haldi",
+  });
+
+  it("a Meta ad resolves to facebook and a paid click", () => {
+    assert.equal(deriveSourceValue(metaAd), "facebook");
+    assert.equal(isPaidClick(metaAd), true);
+    assert.equal(describeAttribution(metaAd), "Paid click · facebook / paid · occasions_dec26 · haldi");
+  });
+
+  it("a bare visit resolves to google_website and is not paid", () => {
+    assert.equal(deriveSourceValue(null), "google_website");
+    assert.equal(isPaidClick(null), false);
+    const bare = parseWebsiteLead(payload(), NOW);
+    assert.notEqual(typeof bare, "string");
+    if (typeof bare !== "string") assert.equal(bare.attribution, null);
+  });
+
+  it("fbclid with no utm tags resolves to instagram and paid", () => {
+    const click = parseAttribution({ fbclid: "IwAR0abc" });
+    assert.equal(deriveSourceValue(click), "instagram");
+    assert.equal(isPaidClick(click), true);
+  });
+
+  it("an organic Instagram referrer resolves to instagram and is not paid", () => {
+    const organic = parseAttribution({ referrer: "https://l.instagram.com/" });
+    assert.equal(deriveSourceValue(organic), "instagram");
+    assert.equal(isPaidClick(organic), false);
+  });
+
+  it("a derived value missing from the dropdown falls back to google_website", () => {
+    assert.equal(resolveSourceValue("facebook", ["google_website", "instagram"]), "google_website");
+    assert.equal(resolveSourceValue("facebook", ["facebook", "google_website"]), "facebook");
+  });
+
+  it("casing and whitespace do not change the source or the paid flag", () => {
+    const messy = parseAttribution({
+      utmSource: " FaceBook ",
+      utmMedium: " Paid ",
+      utmCampaign: "occasions_dec26",
+      utmContent: "haldi",
+    });
+    assert.equal(deriveSourceValue(messy), "facebook");
+    assert.equal(isPaidClick(messy), true);
+    const ig = parseAttribution({ utmSource: " IG ", utmMedium: "CPC" });
+    assert.equal(deriveSourceValue(ig), "instagram");
+    assert.equal(isPaidClick(ig), true);
+  });
+
+  it("non-string attribution fields become null and long strings are capped", () => {
+    const parsed = parseAttribution({ utmSource: 12, utmCampaign: "x".repeat(600), gclid: "  " });
+    assert.equal(parsed?.utmSource, null);
+    assert.equal(parsed?.utmCampaign?.length, 500);
+    assert.equal(parsed?.gclid, null);
+    assert.equal(parseAttribution("facebook"), null);
   });
 });
 
@@ -314,5 +381,49 @@ describe("websiteLead + lookupCustomer (emulator)", { skip: !hasEmulator }, () =
     assert.equal((await inbox(db, "admin2")).length, 1);
     assert.equal((await inbox(db, "staff1")).length, 1);
     assert.equal((await inbox(db, "adminOff")).length, 0);
+  });
+
+  it("writes facebook and the attribution line when the Meta-ad source is in the dropdown", async () => {
+    const sources = db.collection("dropdowns").doc("sources").collection("items");
+    await sources.doc("facebook").set({ value: "facebook", label: "Facebook" });
+    await sources.doc("google_website").set({ value: "google_website", label: "Google / Website" });
+    const res = await handleWebsiteLead(db, {
+      ...payload({ externalId: "lead-meta-adxx" }),
+      metadata: {
+        pageUrl: "https://www.wedecorevents.com/contact",
+        attribution: {
+          utmSource: "facebook",
+          utmMedium: "paid",
+          utmCampaign: "occasions_dec26",
+          utmContent: "haldi",
+        },
+      },
+    }, NOW);
+    assert.equal(res.status, 201);
+    const doc = await db.collection("enquiries").doc("web_lead-meta-adxx").get();
+    assert.equal(doc.get("sourceValue"), "facebook");
+    assert.equal(doc.get("sourceLabel"), "Facebook");
+    assert.equal(doc.get("createdBy"), "system:website");
+    assert.equal(doc.get("attribution")?.isPaid, true);
+    assert.equal(doc.get("attribution")?.utmContent, "haldi");
+    assert.equal(doc.get("attributionLabel"), "Paid click · facebook / paid · occasions_dec26 · haldi");
+  });
+
+  it("falls back to google_website when the derived source is missing from the dropdown", async () => {
+    await db.collection("dropdowns").doc("sources").collection("items").doc("google_website").set({
+      value: "google_website",
+      label: "Google / Website",
+    });
+    const res = await handleWebsiteLead(db, {
+      ...payload({ externalId: "lead-missing-src" }),
+      metadata: {
+        attribution: { utmSource: "facebook", utmMedium: "paid" },
+      },
+    }, NOW);
+    assert.equal(res.status, 201);
+    const doc = await db.collection("enquiries").doc("web_lead-missing-src").get();
+    assert.equal(doc.get("sourceValue"), "google_website");
+    assert.equal(doc.get("sourceLabel"), "Google / Website");
+    assert.equal(doc.get("attribution")?.isPaid, true);
   });
 });

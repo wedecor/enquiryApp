@@ -25,6 +25,12 @@ export const WEBSITE_LEAD_CREATED_BY = "system:website";
 const CREATED_BY = WEBSITE_LEAD_CREATED_BY;
 const SOURCE_VALUE = "google_website";
 const SOURCE_LABEL_FALLBACK = "Google / Website";
+const SOURCE_LABEL_FALLBACKS: Record<string, string> = {
+  google_website: SOURCE_LABEL_FALLBACK,
+  facebook: "Facebook",
+  instagram: "Instagram",
+};
+const PAID_MEDIUMS = new Set(["paid", "cpc", "ppc", "ads", "paid_social", "paidsocial", "social_paid"]);
 const OTHER_EVENT_TYPE = { value: "others", label: "Others" };
 
 /** Same list as DropdownDefaults.eventTypes (lib/core/constants/dropdown_defaults.dart). */
@@ -61,7 +67,20 @@ export type WebsiteLeadPayload = {
     location?: unknown;
     place?: WebsitePlacePayload;
   };
-  metadata?: { pageUrl?: unknown };
+  metadata?: { pageUrl?: unknown; attribution?: unknown };
+};
+
+/** Campaign tags the website stores on the lead. Every field is a string or null. */
+export type WebsiteAttribution = {
+  landingPage: string | null;
+  referrer: string | null;
+  utmSource: string | null;
+  utmMedium: string | null;
+  utmCampaign: string | null;
+  utmTerm: string | null;
+  utmContent: string | null;
+  gclid: string | null;
+  fbclid: string | null;
 };
 
 export type ParsedPlace = {
@@ -87,6 +106,7 @@ export type ParsedWebsiteLead = {
   area: string | null;
   place: ParsedPlace | null;
   pageUrl: string | null;
+  attribution: WebsiteAttribution | null;
 };
 
 function str(value: unknown, max: number): string {
@@ -155,7 +175,90 @@ export function parseWebsiteLead(body: WebsiteLeadPayload, now: Date = new Date(
     area: location,
     place: parsePlace(body.event?.place),
     pageUrl: safePageUrl(body.metadata?.pageUrl),
+    attribution: parseAttribution(body.metadata?.attribution),
   };
+}
+
+function attrField(raw: unknown): string | null {
+  const value = str(raw, 500);
+  return value || null;
+}
+
+/** Null when the website sent no attribution object. Non-strings become null. */
+export function parseAttribution(raw: unknown): WebsiteAttribution | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const a = raw as Record<string, unknown>;
+  return {
+    landingPage: attrField(a.landingPage),
+    referrer: attrField(a.referrer),
+    utmSource: attrField(a.utmSource),
+    utmMedium: attrField(a.utmMedium),
+    utmCampaign: attrField(a.utmCampaign),
+    utmTerm: attrField(a.utmTerm),
+    utmContent: attrField(a.utmContent),
+    gclid: attrField(a.gclid),
+    fbclid: attrField(a.fbclid),
+  };
+}
+
+function norm(value: string | null): string {
+  return (value ?? "").trim().toLowerCase();
+}
+
+/** True for a Google or Meta click id, or a paid utm_medium. */
+export function isPaidClick(a: WebsiteAttribution | null): boolean {
+  if (!a) return false;
+  if (a.gclid || a.fbclid) return true;
+  return PAID_MEDIUMS.has(norm(a.utmMedium));
+}
+
+function referrerHost(referrer: string | null): string {
+  const raw = norm(referrer);
+  if (!raw) return "";
+  try {
+    const url = raw.includes("://") ? new URL(raw) : new URL(`https://${raw}`);
+    return url.hostname;
+  } catch {
+    return raw;
+  }
+}
+
+/**
+ * Lead source stored on the enquiry. Must be one of the app's source values
+ * when that value exists in dropdowns/sources/items; otherwise the writer
+ * falls back to google_website.
+ */
+export function deriveSourceValue(a: WebsiteAttribution | null): string {
+  if (!a) return SOURCE_VALUE;
+  const source = norm(a.utmSource);
+  if (source === "facebook" || source === "fb") return "facebook";
+  if (source === "instagram" || source === "ig" || source === "meta" || a.fbclid) return "instagram";
+  const host = referrerHost(a.referrer);
+  if (host.includes("instagram.")) return "instagram";
+  if (host.includes("facebook.")) return "facebook";
+  return SOURCE_VALUE;
+}
+
+/** One line for the enquiry screen. Empty when there is nothing to say. */
+export function describeAttribution(a: WebsiteAttribution | null): string {
+  if (!a) return "";
+  const parts: string[] = [];
+  if (isPaidClick(a)) parts.push("Paid click");
+  const source = a.utmSource?.trim() ?? "";
+  const medium = a.utmMedium?.trim() ?? "";
+  if (source || medium) parts.push([source, medium].filter(Boolean).join(" / "));
+  if (a.utmCampaign?.trim()) parts.push(a.utmCampaign.trim());
+  if (a.utmContent?.trim()) parts.push(a.utmContent.trim());
+  if (parts.length === 0) {
+    const host = referrerHost(a.referrer);
+    if (host) parts.push(`From ${host}`);
+  }
+  return parts.join(" · ");
+}
+
+/** Keep a derived source only when the dropdown has that value. */
+export function resolveSourceValue(derived: string, knownValues: readonly string[]): string {
+  return knownValues.includes(derived) ? derived : SOURCE_VALUE;
 }
 
 function safePageUrl(raw: unknown): string | null {
@@ -240,12 +343,23 @@ export async function loadEventTypes(db: FirebaseFirestore.Firestore): Promise<E
   return items.length > 0 ? items : DEFAULT_EVENT_TYPES;
 }
 
-async function sourceLabel(db: FirebaseFirestore.Firestore): Promise<string> {
+async function sourceValues(db: FirebaseFirestore.Firestore): Promise<string[]> {
+  const snap = await db.collection("dropdowns").doc("sources").collection("items").get();
+  return snap.docs
+    .map((d) => {
+      const value = d.get("value");
+      return typeof value === "string" && value.trim() ? value.trim() : d.id;
+    })
+    .filter(Boolean);
+}
+
+async function sourceLabel(db: FirebaseFirestore.Firestore, value: string): Promise<string> {
   const snap = await db
     .collection("dropdowns").doc("sources").collection("items")
-    .where("value", "==", SOURCE_VALUE).limit(1).get();
+    .where("value", "==", value).limit(1).get();
   const label = snap.docs[0]?.get("label");
-  return typeof label === "string" && label ? label : SOURCE_LABEL_FALLBACK;
+  if (typeof label === "string" && label) return label;
+  return SOURCE_LABEL_FALLBACKS[value] ?? SOURCE_LABEL_FALLBACK;
 }
 
 async function activeAdminIds(db: FirebaseFirestore.Firestore): Promise<string[]> {
@@ -335,9 +449,11 @@ export function buildEnquiryDoc(
   lead: ParsedWebsiteLead,
   eventType: EventTypeOption,
   unmatchedType: string | null,
+  sourceValue: string,
   sourceLabelText: string,
   assignedTo: string | null = null,
 ): Record<string, unknown> {
+  const attributionLabel = describeAttribution(lead.attribution);
   const notes = [
     lead.message,
     unmatchedType ? `Event type on website: ${unmatchedType}` : "",
@@ -372,11 +488,13 @@ export function buildEnquiryDoc(
     priority: "medium",
     priorityValue: "medium",
     priorityLabel: "Medium",
-    source: SOURCE_VALUE,
-    sourceValue: SOURCE_VALUE,
+    source: sourceValue,
+    sourceValue,
     sourceLabel: sourceLabelText,
     websiteLeadId: lead.externalId,
     ...(lead.pageUrl ? { sourcePageUrl: lead.pageUrl } : {}),
+    ...(lead.attribution ? { attribution: { ...lead.attribution, isPaid: isPaidClick(lead.attribution) } } : {}),
+    ...(attributionLabel ? { attributionLabel } : {}),
     ...searchIndexFields(lead, eventType.label),
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
@@ -448,14 +566,17 @@ export async function handleWebsiteLead(
 
   // Doc id from the website's lead id: a retried webhook can't create a second enquiry.
   const ref = db.collection("enquiries").doc(`web_${parsed.externalId}`);
-  const [eventTypes, sourceLabelText, adminIds, previous] = await Promise.all([
+  const derivedSource = deriveSourceValue(parsed.attribution);
+  const [eventTypes, knownSources, adminIds, previous] = await Promise.all([
     loadEventTypes(db),
-    sourceLabel(db),
+    sourceValues(db),
     activeAdminIds(db),
     isLeadPhone(parsed.phoneNormalized)
       ? db.collection("enquiries").where("phoneNormalized", "==", parsed.phoneNormalized).limit(5).get()
       : Promise.resolve(null),
   ]);
+  const sourceValue = resolveSourceValue(derivedSource, knownSources);
+  const sourceLabelText = await sourceLabel(db, sourceValue);
   const matched = matchEventType(parsed.eventType, eventTypes);
   const eventType = matched ?? eventTypes.find((t) => t.value === OTHER_EVENT_TYPE.value) ?? OTHER_EVENT_TYPE;
   // The lead's own doc (an earlier delivery of this submission) is not a "previous" enquiry.
@@ -467,7 +588,7 @@ export async function handleWebsiteLead(
   const batch = db.batch();
   batch.create(
     ref,
-    buildEnquiryDoc(parsed, eventType, matched ? null : parsed.eventType, sourceLabelText, assignedTo),
+    buildEnquiryDoc(parsed, eventType, matched ? null : parsed.eventType, sourceValue, sourceLabelText, assignedTo),
   );
   // Money lives in the admin-only summary (lib/core/services/enquiry_financials.dart).
   batch.create(ref.collection("financial").doc("summary"), {
