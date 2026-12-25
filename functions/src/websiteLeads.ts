@@ -142,7 +142,7 @@ export function parseWebsiteLead(body: WebsiteLeadPayload, now: Date = new Date(
 
   const phone = str(body.contact?.phone, 20);
   const phoneNormalized = normalizePhone(phone);
-  // Website intake no longer asks for a number; WhatsApp is how we reach them.
+  // The website validator requires a phone. Reject a number that is present but not usable.
   if (phoneNormalized && !isLeadPhone(phoneNormalized)) return "phone invalid";
 
   const emailRaw = str(body.contact?.email, 254).toLowerCase();
