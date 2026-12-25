@@ -6,6 +6,7 @@ import '../../../../core/theme/tokens.dart';
 import '../../../../ui/components/glass_dialog.dart';
 import '../domain/dropdown_item.dart';
 import 'dropdown_providers.dart';
+import 'widgets/alias_chip_input.dart';
 import 'widgets/dropdown_item_tile.dart';
 
 export 'widgets/dropdown_action_dialogs.dart';
@@ -27,6 +28,7 @@ class _DropdownFormDialogState extends ConsumerState<DropdownFormDialog> {
   late final TextEditingController _labelController;
   late final TextEditingController _colorController;
   late bool _active;
+  late List<String> _aliases;
 
   @override
   void initState() {
@@ -35,6 +37,7 @@ class _DropdownFormDialogState extends ConsumerState<DropdownFormDialog> {
     _labelController = TextEditingController(text: widget.item?.label ?? '');
     _colorController = TextEditingController(text: widget.item?.color ?? '');
     _active = widget.item?.active ?? true;
+    _aliases = List<String>.from(widget.item?.aliases ?? const []);
   }
 
   @override
@@ -96,6 +99,13 @@ class _DropdownFormDialogState extends ConsumerState<DropdownFormDialog> {
                 return null;
               },
             ),
+            if (widget.group == DropdownGroup.eventTypes) ...[
+              const SizedBox(height: AppTokens.space4),
+              AliasChipInput(
+                aliases: _aliases,
+                onChanged: (aliases) => setState(() => _aliases = aliases),
+              ),
+            ],
             const SizedBox(height: AppTokens.space4),
             TextFormField(
               controller: _colorController,
@@ -190,6 +200,9 @@ class _DropdownFormDialogState extends ConsumerState<DropdownFormDialog> {
       label: _labelController.text.trim(),
       color: _colorController.text.trim().isEmpty ? null : _colorController.text.trim(),
       active: _active,
+      aliases: widget.group == DropdownGroup.eventTypes
+          ? EventTypeAliases.normalize(_aliases)
+          : const [],
     );
 
     try {
@@ -201,6 +214,9 @@ class _DropdownFormDialogState extends ConsumerState<DropdownFormDialog> {
         final patch = <String, dynamic>{'label': input.label, 'active': input.active};
         if (input.color != null) {
           patch['color'] = input.color;
+        }
+        if (widget.group == DropdownGroup.eventTypes) {
+          patch['aliases'] = input.aliases;
         }
 
         await ref

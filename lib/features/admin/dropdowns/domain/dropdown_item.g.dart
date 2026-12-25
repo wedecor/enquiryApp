@@ -12,6 +12,8 @@ _$DropdownItemImpl _$$DropdownItemImplFromJson(Map<String, dynamic> json) => _$D
   order: (json['order'] as num).toInt(),
   active: json['active'] as bool,
   color: json['color'] as String?,
+  aliases:
+      (json['aliases'] as List<dynamic>?)?.map((e) => e as String).toList() ?? const <String>[],
   createdAt: DateTime.parse(json['createdAt'] as String),
   updatedAt: DateTime.parse(json['updatedAt'] as String),
 );
@@ -22,6 +24,7 @@ Map<String, dynamic> _$$DropdownItemImplToJson(_$DropdownItemImpl instance) => <
   'order': instance.order,
   'active': instance.active,
   'color': instance.color,
+  'aliases': instance.aliases,
   'createdAt': instance.createdAt.toIso8601String(),
   'updatedAt': instance.updatedAt.toIso8601String(),
 };

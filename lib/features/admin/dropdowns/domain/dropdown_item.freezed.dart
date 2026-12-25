@@ -26,6 +26,7 @@ mixin _$DropdownItem {
   int get order => throw _privateConstructorUsedError;
   bool get active => throw _privateConstructorUsedError;
   String? get color => throw _privateConstructorUsedError;
+  List<String> get aliases => throw _privateConstructorUsedError;
   DateTime get createdAt => throw _privateConstructorUsedError;
   DateTime get updatedAt => throw _privateConstructorUsedError;
 
@@ -45,6 +46,7 @@ abstract class $DropdownItemCopyWith<$Res> {
     int order,
     bool active,
     String? color,
+    List<String> aliases,
     DateTime createdAt,
     DateTime updatedAt,
   });
@@ -68,6 +70,7 @@ class _$DropdownItemCopyWithImpl<$Res, $Val extends DropdownItem>
     Object? order = null,
     Object? active = null,
     Object? color = freezed,
+    Object? aliases = null,
     Object? createdAt = null,
     Object? updatedAt = null,
   }) {
@@ -93,6 +96,10 @@ class _$DropdownItemCopyWithImpl<$Res, $Val extends DropdownItem>
                 ? _value.color
                 : color // ignore: cast_nullable_to_non_nullable
                       as String?,
+            aliases: null == aliases
+                ? _value.aliases
+                : aliases // ignore: cast_nullable_to_non_nullable
+                      as List<String>,
             createdAt: null == createdAt
                 ? _value.createdAt
                 : createdAt // ignore: cast_nullable_to_non_nullable
@@ -121,6 +128,7 @@ abstract class _$$DropdownItemImplCopyWith<$Res> implements $DropdownItemCopyWit
     int order,
     bool active,
     String? color,
+    List<String> aliases,
     DateTime createdAt,
     DateTime updatedAt,
   });
@@ -143,6 +151,7 @@ class __$$DropdownItemImplCopyWithImpl<$Res>
     Object? order = null,
     Object? active = null,
     Object? color = freezed,
+    Object? aliases = null,
     Object? createdAt = null,
     Object? updatedAt = null,
   }) {
@@ -168,6 +177,10 @@ class __$$DropdownItemImplCopyWithImpl<$Res>
             ? _value.color
             : color // ignore: cast_nullable_to_non_nullable
                   as String?,
+        aliases: null == aliases
+            ? _value._aliases
+            : aliases // ignore: cast_nullable_to_non_nullable
+                  as List<String>,
         createdAt: null == createdAt
             ? _value.createdAt
             : createdAt // ignore: cast_nullable_to_non_nullable
@@ -190,9 +203,10 @@ class _$DropdownItemImpl implements _DropdownItem {
     required this.order,
     required this.active,
     this.color,
+    final List<String> aliases = const <String>[],
     required this.createdAt,
     required this.updatedAt,
-  });
+  }) : _aliases = aliases;
 
   factory _$DropdownItemImpl.fromJson(Map<String, dynamic> json) =>
       _$$DropdownItemImplFromJson(json);
@@ -207,6 +221,15 @@ class _$DropdownItemImpl implements _DropdownItem {
   final bool active;
   @override
   final String? color;
+  final List<String> _aliases;
+  @override
+  @JsonKey()
+  List<String> get aliases {
+    if (_aliases is EqualUnmodifiableListView) return _aliases;
+    // ignore: implicit_dynamic_type
+    return EqualUnmodifiableListView(_aliases);
+  }
+
   @override
   final DateTime createdAt;
   @override
@@ -214,7 +237,7 @@ class _$DropdownItemImpl implements _DropdownItem {
 
   @override
   String toString() {
-    return 'DropdownItem(value: $value, label: $label, order: $order, active: $active, color: $color, createdAt: $createdAt, updatedAt: $updatedAt)';
+    return 'DropdownItem(value: $value, label: $label, order: $order, active: $active, color: $color, aliases: $aliases, createdAt: $createdAt, updatedAt: $updatedAt)';
   }
 
   @override
@@ -227,14 +250,24 @@ class _$DropdownItemImpl implements _DropdownItem {
             (identical(other.order, order) || other.order == order) &&
             (identical(other.active, active) || other.active == active) &&
             (identical(other.color, color) || other.color == color) &&
+            const DeepCollectionEquality().equals(other._aliases, _aliases) &&
             (identical(other.createdAt, createdAt) || other.createdAt == createdAt) &&
             (identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
   }
 
   @JsonKey(ignore: true)
   @override
-  int get hashCode =>
-      Object.hash(runtimeType, value, label, order, active, color, createdAt, updatedAt);
+  int get hashCode => Object.hash(
+    runtimeType,
+    value,
+    label,
+    order,
+    active,
+    color,
+    const DeepCollectionEquality().hash(_aliases),
+    createdAt,
+    updatedAt,
+  );
 
   @JsonKey(ignore: true)
   @override
@@ -255,6 +288,7 @@ abstract class _DropdownItem implements DropdownItem {
     required final int order,
     required final bool active,
     final String? color,
+    final List<String> aliases,
     required final DateTime createdAt,
     required final DateTime updatedAt,
   }) = _$DropdownItemImpl;
@@ -272,6 +306,8 @@ abstract class _DropdownItem implements DropdownItem {
   @override
   String? get color;
   @override
+  List<String> get aliases;
+  @override
   DateTime get createdAt;
   @override
   DateTime get updatedAt;
@@ -287,6 +323,7 @@ mixin _$DropdownItemInput {
   String get label => throw _privateConstructorUsedError;
   String? get color => throw _privateConstructorUsedError;
   bool get active => throw _privateConstructorUsedError;
+  List<String> get aliases => throw _privateConstructorUsedError;
 
   @JsonKey(ignore: true)
   $DropdownItemInputCopyWith<DropdownItemInput> get copyWith => throw _privateConstructorUsedError;
@@ -299,7 +336,7 @@ abstract class $DropdownItemInputCopyWith<$Res> {
     $Res Function(DropdownItemInput) then,
   ) = _$DropdownItemInputCopyWithImpl<$Res, DropdownItemInput>;
   @useResult
-  $Res call({String value, String label, String? color, bool active});
+  $Res call({String value, String label, String? color, bool active, List<String> aliases});
 }
 
 /// @nodoc
@@ -319,6 +356,7 @@ class _$DropdownItemInputCopyWithImpl<$Res, $Val extends DropdownItemInput>
     Object? label = null,
     Object? color = freezed,
     Object? active = null,
+    Object? aliases = null,
   }) {
     return _then(
       _value.copyWith(
@@ -338,6 +376,10 @@ class _$DropdownItemInputCopyWithImpl<$Res, $Val extends DropdownItemInput>
                 ? _value.active
                 : active // ignore: cast_nullable_to_non_nullable
                       as bool,
+            aliases: null == aliases
+                ? _value.aliases
+                : aliases // ignore: cast_nullable_to_non_nullable
+                      as List<String>,
           )
           as $Val,
     );
@@ -352,7 +394,7 @@ abstract class _$$DropdownItemInputImplCopyWith<$Res> implements $DropdownItemIn
   ) = __$$DropdownItemInputImplCopyWithImpl<$Res>;
   @override
   @useResult
-  $Res call({String value, String label, String? color, bool active});
+  $Res call({String value, String label, String? color, bool active, List<String> aliases});
 }
 
 /// @nodoc
@@ -371,6 +413,7 @@ class __$$DropdownItemInputImplCopyWithImpl<$Res>
     Object? label = null,
     Object? color = freezed,
     Object? active = null,
+    Object? aliases = null,
   }) {
     return _then(
       _$DropdownItemInputImpl(
@@ -390,6 +433,10 @@ class __$$DropdownItemInputImplCopyWithImpl<$Res>
             ? _value.active
             : active // ignore: cast_nullable_to_non_nullable
                   as bool,
+        aliases: null == aliases
+            ? _value._aliases
+            : aliases // ignore: cast_nullable_to_non_nullable
+                  as List<String>,
       ),
     );
   }
@@ -403,7 +450,8 @@ class _$DropdownItemInputImpl implements _DropdownItemInput {
     required this.label,
     this.color,
     this.active = true,
-  });
+    final List<String> aliases = const <String>[],
+  }) : _aliases = aliases;
 
   @override
   final String value;
@@ -414,10 +462,18 @@ class _$DropdownItemInputImpl implements _DropdownItemInput {
   @override
   @JsonKey()
   final bool active;
+  final List<String> _aliases;
+  @override
+  @JsonKey()
+  List<String> get aliases {
+    if (_aliases is EqualUnmodifiableListView) return _aliases;
+    // ignore: implicit_dynamic_type
+    return EqualUnmodifiableListView(_aliases);
+  }
 
   @override
   String toString() {
-    return 'DropdownItemInput(value: $value, label: $label, color: $color, active: $active)';
+    return 'DropdownItemInput(value: $value, label: $label, color: $color, active: $active, aliases: $aliases)';
   }
 
   @override
@@ -428,11 +484,19 @@ class _$DropdownItemInputImpl implements _DropdownItemInput {
             (identical(other.value, value) || other.value == value) &&
             (identical(other.label, label) || other.label == label) &&
             (identical(other.color, color) || other.color == color) &&
-            (identical(other.active, active) || other.active == active));
+            (identical(other.active, active) || other.active == active) &&
+            const DeepCollectionEquality().equals(other._aliases, _aliases));
   }
 
   @override
-  int get hashCode => Object.hash(runtimeType, value, label, color, active);
+  int get hashCode => Object.hash(
+    runtimeType,
+    value,
+    label,
+    color,
+    active,
+    const DeepCollectionEquality().hash(_aliases),
+  );
 
   @JsonKey(ignore: true)
   @override
@@ -447,6 +511,7 @@ abstract class _DropdownItemInput implements DropdownItemInput {
     required final String label,
     final String? color,
     final bool active,
+    final List<String> aliases,
   }) = _$DropdownItemInputImpl;
 
   @override
@@ -457,6 +522,8 @@ abstract class _DropdownItemInput implements DropdownItemInput {
   String? get color;
   @override
   bool get active;
+  @override
+  List<String> get aliases;
   @override
   @JsonKey(ignore: true)
   _$$DropdownItemInputImplCopyWith<_$DropdownItemInputImpl> get copyWith =>

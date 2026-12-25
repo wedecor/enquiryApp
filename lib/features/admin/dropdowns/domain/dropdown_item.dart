@@ -104,6 +104,7 @@ class DropdownItem with _$DropdownItem {
     required int order,
     required bool active,
     String? color,
+    @Default(<String>[]) List<String> aliases,
     required DateTime createdAt,
     required DateTime updatedAt,
   }) = _DropdownItem;
@@ -135,6 +136,7 @@ class DropdownItem with _$DropdownItem {
       order: _asOrder(data['order']),
       active: _asActive(data['active']),
       color: color,
+      aliases: EventTypeAliases.normalize(data['aliases']),
       createdAt: when(data['createdAt']),
       updatedAt: when(data['updatedAt']),
     );
@@ -202,6 +204,7 @@ class DropdownItemInput with _$DropdownItemInput {
     required String label,
     String? color,
     @Default(true) bool active,
+    @Default(<String>[]) List<String> aliases,
   }) = _DropdownItemInput;
 }
 
@@ -215,6 +218,7 @@ extension DropdownItemExtensions on DropdownItem {
       'order': order,
       'active': active,
       if (color != null) 'color': color,
+      'aliases': aliases,
       'createdAt': Timestamp.fromDate(createdAt),
       'updatedAt': Timestamp.fromDate(updatedAt),
     };
@@ -237,6 +241,7 @@ extension DropdownItemInputExtensions on DropdownItemInput {
       order: order,
       active: active,
       color: color,
+      aliases: EventTypeAliases.normalize(aliases),
       createdAt: now,
       updatedAt: now,
     );
@@ -274,6 +279,51 @@ class DropdownItemValidation {
     if (!isValidHexColor(input.color)) {
       return error('Color must be a valid HEX format (#RRGGBB)');
     }
+    final aliasError = EventTypeAliases.validate(input.aliases);
+    if (aliasError != null) return error(aliasError);
     return valid;
+  }
+}
+
+/// Trim, lowercase, unique aliases for an event type. Cap is 20.
+class EventTypeAliases {
+  EventTypeAliases._();
+
+  static const int maxCount = 20;
+
+  static List<String> normalize(Object? raw) {
+    if (raw is! Iterable) return const [];
+    final seen = <String>{};
+    final out = <String>[];
+    for (final item in raw) {
+      if (item is! String) continue;
+      final alias = item.trim().toLowerCase();
+      if (alias.isEmpty || seen.contains(alias)) continue;
+      seen.add(alias);
+      out.add(alias);
+      if (out.length >= maxCount) break;
+    }
+    return out;
+  }
+
+  /// Adds one typed alias. Returns the same list when the value is blank,
+  /// a duplicate, or the cap is already reached.
+  static List<String> add(List<String> current, String raw) {
+    final alias = raw.trim().toLowerCase();
+    if (alias.isEmpty) return current;
+    if (current.contains(alias) || current.length >= maxCount) return current;
+    return [...current, alias];
+  }
+
+  static String? validate(List<String> aliases) {
+    if (aliases.length > maxCount) return 'At most $maxCount aliases';
+    final seen = <String>{};
+    for (final alias in aliases) {
+      final normalized = alias.trim().toLowerCase();
+      if (normalized.isEmpty) return 'Alias cannot be empty';
+      if (alias != normalized) return 'Aliases must be lowercase';
+      if (!seen.add(normalized)) return 'Duplicate alias';
+    }
+    return null;
   }
 }
