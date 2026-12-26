@@ -10,6 +10,7 @@ import {
   FollowUpConfig,
   followUpNotificationId,
   isFollowUpDue,
+  isFollowUpPushDue,
   nextAutoDueAt,
   nextIstSlot,
   parseFollowUpConfig,
@@ -102,7 +103,7 @@ describe("isFollowUpDue (pure + shared fixture)", () => {
     it(`${c.id}: tab=${c.expectDue} push=${c.expectPush}`, () => {
       const data = hydrateFixtureData(c.data);
       assert.equal(isFollowUpDue(data, now, { includePastEvent: true }), c.expectDue, "tab");
-      assert.equal(isFollowUpDue(data, now, { includePastEvent: false }), c.expectPush, "push");
+      assert.equal(isFollowUpPushDue(data, now), c.expectPush, "push");
     });
   }
 
@@ -269,7 +270,7 @@ describe("daily follow-up reminders (emulator)", { skip: !hasEmulator }, () => {
     assert.equal(stats.summarised, 1);
     const items = await inbox(db, "staff1");
     assert.equal(items.filter((n) => String(n.id).startsWith("fu_e")).length, 5);
-    const summary = items.find((n) => String(n.title).includes("more follow-ups due"));
+    const summary = items.find((n) => String(n.title).includes("more enquiries need a follow-up"));
     assert.ok(summary);
   });
 
@@ -282,14 +283,48 @@ describe("daily follow-up reminders (emulator)", { skip: !hasEmulator }, () => {
     assert.equal(doc.followUpDueAt, undefined);
   });
 
-  it("+11 day events are not matched", async () => {
+  it("an event 60 days away is pushed when last touch is 7 days ago", async () => {
     await ref("e1").set(
-      enquiry({ statusValue: "in_talks", eventDate: ist("2026-11-18T00:00") }),
+      enquiry({
+        statusValue: "in_talks",
+        eventDate: ist("2027-01-06T00:00"),
+        createdAt: ist("2026-10-31T12:00"),
+      }),
       { merge: false },
     );
     const stats = await runFollowUpReminders(db, now);
-    assert.equal(stats.matched, 0);
-    assert.equal(stats.sent, 0);
+    assert.equal(stats.matched, 1);
+    assert.equal(stats.sent, 1);
+    const items = await followUpInbox("staff1");
+    assert.equal(items.length, 1);
+    assert.equal(items[0].id, "fu_e1_2026-11-07");
+  });
+
+  it("approved confirmation keeps its own push ahead of 6 near events", async () => {
+    for (let i = 0; i < 6; i++) {
+      await ref(`near${i}`).set(
+        enquiry({
+          statusValue: "in_talks",
+          eventDate: eventAt5,
+          customerName: `Near${i}`,
+        }),
+        { merge: false },
+      );
+    }
+    await ref("confirm1").set(
+      enquiry({
+        statusValue: "approved",
+        eventDate: ist("2026-11-09T00:00"),
+        approvedAt: ist("2026-10-01T10:00"),
+        customerName: "Confirm Me",
+      }),
+      { merge: false },
+    );
+    const stats = await runFollowUpReminders(db, now);
+    assert.equal(stats.matched, 7);
+    assert.equal(stats.sent, 5);
+    const items = await followUpInbox("staff1");
+    assert.ok(items.some((n) => n.id === "pec_confirm1"));
   });
 });
 

@@ -126,7 +126,7 @@ class DashboardTodaySection extends ConsumerWidget {
         bucket: 'reminders',
         label: 'Follow-ups',
         value: pendingReminders,
-        note: pendingReminders > 0 ? 'Event in 10 days' : null,
+        note: pendingReminders > 0 ? 'Due now' : null,
       ),
       onTap: onBucketTap,
     );

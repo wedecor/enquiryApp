@@ -6,7 +6,6 @@ import { notificationExpireAt } from "./notificationTtl";
 import { isActiveUserData } from "./auth";
 import {
   DEFAULT_FOLLOW_UP_CONFIG,
-  FOLLOW_UP_EVENT_QUERY_DAYS,
   FOLLOW_UP_WINDOW_DAYS,
   FollowUpConfig,
   FollowUpUpdate,
@@ -17,8 +16,8 @@ import {
   earliestUpcomingFunctionDate,
   followUpNotificationContent,
   followUpNotificationId,
-  isFollowUpDue,
   isFollowUpEligible,
+  isFollowUpPushDue,
   isPreEventConfirmDue,
   nextAutoDueAt,
   nextIstSlot,
@@ -37,10 +36,10 @@ import { rawStatusValuesFor } from "./statusVocabulary";
  *   `app_config/notifications.scheduledFollowUpsEnabled === true` (default OFF).
  *   When off, onEnquiryWrittenFollowUp schedules nothing and backfill is skipped.
  * - Settings toggle `followUpsEnabled` (absent = on) gates the daily job only.
- * - Daily job `followUpReminders` at 10:00 IST: New / In Talks enquiries whose
- *   first upcoming function is today .. today+FOLLOW_UP_WINDOW_DAYS (and not
- *   contacted in the last 48h) → one in-app notification. Past-event rows are
- *   listed in the app but not pushed here.
+ * - Daily job `followUpReminders` at 10:00 IST: New / In Talks enquiries due a
+ *   follow-up (within 10 days daily, farther out weekly) plus Approved
+ *   pre-event confirm (today+2). Past-event rows are listed in the app but
+ *   not pushed here.
  */
 
 const CONFIG_TTL_MS = 5 * 60 * 1000;
@@ -178,11 +177,38 @@ type ReminderMatch = {
   preEvent: boolean;
 };
 
+function reminderGroup(match: ReminderMatch, now: Date): number {
+  if (match.preEvent) return 0;
+  const dueAt = match.data.followUpDueAt;
+  const reason = match.data.followUpReason;
+  const due =
+    dueAt instanceof Date
+      ? dueAt
+      : dueAt && typeof (dueAt as { toDate?: unknown }).toDate === "function"
+        ? (dueAt as { toDate: () => Date }).toDate()
+        : null;
+  if (
+    due &&
+    due.getTime() <= now.getTime() &&
+    (reason === "callback" || reason === "manual")
+  ) {
+    return 1;
+  }
+  if (match.daysUntil <= FOLLOW_UP_WINDOW_DAYS) return 2;
+  return 3;
+}
+
+function compareReminderMatches(a: ReminderMatch, b: ReminderMatch, now: Date): number {
+  const group = reminderGroup(a, now) - reminderGroup(b, now);
+  if (group !== 0) return group;
+  if (a.daysUntil !== b.daysUntil) return a.daysUntil - b.daysUntil;
+  return a.eventDate.getTime() - b.eventDate.getTime();
+}
+
 /**
- * Daily 10:00 IST job: notify for New / In Talks enquiries whose first upcoming
- * function is today .. today+FOLLOW_UP_WINDOW_DAYS and outside the 48h quiet
- * window, plus Approved pre-event confirm (today+2). Excludes past-event rows.
- * Idempotent via fu_* / pec_* notification ids.
+ * Daily 10:00 IST job: notify for New / In Talks enquiries that are due a
+ * follow-up push, plus Approved pre-event confirm (today+2). Excludes
+ * past-event rows. Idempotent via fu_* / pec_* notification ids.
  */
 export async function runFollowUpReminders(
   db: FirebaseFirestore.Firestore,
@@ -207,7 +233,6 @@ export async function runFollowUpReminders(
     .map((d) => d.id);
 
   const todayStart = istDayStart(now);
-  const windowEnd = new Date(todayStart.getTime() + FOLLOW_UP_EVENT_QUERY_DAYS * 24 * 60 * 60 * 1000);
   const dayMs = 24 * 60 * 60 * 1000;
   const preEventDayStart = new Date(todayStart.getTime() + PRE_EVENT_CONFIRM_MIN_DAYS * dayMs);
   const preEventDayEnd = new Date(
@@ -225,7 +250,6 @@ export async function runFollowUpReminders(
         .collection("enquiries")
         .where("statusValue", "in", pipelineValues)
         .where("eventDate", ">=", Timestamp.fromDate(todayStart))
-        .where("eventDate", "<=", Timestamp.fromDate(windowEnd))
         .orderBy("eventDate", "asc")
         .limit(QUERY_LIMIT);
       if (last) query = query.startAfter(last);
@@ -234,7 +258,7 @@ export async function runFollowUpReminders(
       for (const doc of page.docs) {
         const data = doc.data() as Record<string, unknown>;
         if (isPreEventConfirmDue(data, now)) continue; // handled in approved pass
-        if (!isFollowUpDue(data, now, { includePastEvent: false })) continue;
+        if (!isFollowUpPushDue(data, now)) continue;
         const eventDate = earliestUpcomingFunctionDate(data, now);
         const daysUntil = daysUntilFollowUpEvent(data, now);
         if (!eventDate || daysUntil == null) continue;
@@ -283,6 +307,7 @@ export async function runFollowUpReminders(
 
   await collectPipeline();
   await collectPreEvent();
+  matches.sort((a, b) => compareReminderMatches(a, b, now));
   stats.matched = matches.length;
 
   const byRecipient = new Map<string, ReminderMatch[]>();
@@ -344,8 +369,8 @@ export async function runFollowUpReminders(
       const sumId = `fusum_${followUpNotificationId("x", now).slice(3)}_${uid.slice(0, 8)}`;
       try {
         await db.collection("users").doc(uid).collection("notifications").doc(sumId).create({
-          title: `${overflow} more follow-ups due`,
-          body: `${overflow} more New / In Talks events need a follow-up within ${FOLLOW_UP_WINDOW_DAYS} days`,
+          title: `${overflow} more enquiries need a follow-up`,
+          body: `${overflow} more enquiries need a follow-up`,
           type: "follow_up_due",
           data: { type: "follow_up_due", count: String(overflow) },
           read: false,

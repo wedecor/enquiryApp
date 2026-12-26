@@ -90,11 +90,7 @@ void main() {
         final data = hydrate(Map<String, dynamic>.from(c['data'] as Map));
         final id = c['id'] as String;
         expect(isFollowUpDue(data, fixtureNow), c['expectDue'] as bool, reason: '$id tab');
-        expect(
-          isFollowUpDue(data, fixtureNow, includePastEvent: false),
-          c['expectPush'] as bool,
-          reason: '$id push',
-        );
+        expect(isFollowUpPushDue(data, fixtureNow), c['expectPush'] as bool, reason: '$id push');
       }
     });
 

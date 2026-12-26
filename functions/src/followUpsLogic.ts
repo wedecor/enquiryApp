@@ -38,9 +38,14 @@ export const FOLLOW_UP_QUIET_HOURS = 48;
 export const FOLLOW_UP_LEAD_DAYS = FOLLOW_UP_WINDOW_DAYS;
 
 /**
- * Upper bound on top-level `eventDate` for the daily job query. Multi-function
- * bookings store the *last* function day there, so this stays wider than the
- * follow-up window; earliest-upcoming filtering happens in `isFollowUpDue`.
+ * Weekly cadence for New / In Talks events more than FOLLOW_UP_WINDOW_DAYS away.
+ * Must match `kFollowUpFarCadenceDays` in Dart.
+ */
+export const FOLLOW_UP_FAR_CADENCE_DAYS = 7;
+
+/**
+ * Former upper bound on top-level `eventDate` for the daily job query.
+ * The job no longer caps New / In Talks; kept for older call sites.
  */
 export const FOLLOW_UP_EVENT_QUERY_DAYS = 41;
 
@@ -443,7 +448,51 @@ export function isFollowUpDue(
   const upcoming = earliestUpcomingFunctionDate(data, now);
   if (!upcoming) return false;
   const days = Math.round((istDayStart(upcoming).getTime() - istDayStart(now).getTime()) / DAY_MS);
-  return days >= 0 && days <= FOLLOW_UP_WINDOW_DAYS;
+  if (days >= 0 && days <= FOLLOW_UP_WINDOW_DAYS) return true;
+  if (days > FOLLOW_UP_WINDOW_DAYS) return isFarOffFollowUpDue(data, now);
+  return false;
+}
+
+/** Later of lastContactAt and lastReminderSentAt; otherwise createdAt. */
+export function followUpLastTouchAt(data: Record<string, unknown>): Date | null {
+  const contact = toDate(data.lastContactAt);
+  const reminder = toDate(data.lastReminderSentAt);
+  if (contact && reminder) return contact.getTime() >= reminder.getTime() ? contact : reminder;
+  return contact ?? reminder ?? toDate(data.createdAt);
+}
+
+/** IST calendar days since the last touch, or null when no touch timestamp exists. */
+export function daysSinceFollowUpTouch(data: Record<string, unknown>, now: Date): number | null {
+  const touch = followUpLastTouchAt(data);
+  if (!touch) return null;
+  return Math.round((istDayStart(now).getTime() - istDayStart(touch).getTime()) / DAY_MS);
+}
+
+function isFarOffFollowUpDue(data: Record<string, unknown>, now: Date): boolean {
+  const days = daysSinceFollowUpTouch(data, now);
+  return days != null && days >= FOLLOW_UP_FAR_CADENCE_DAYS;
+}
+
+function isOpenCallbackReached(data: Record<string, unknown>, now: Date): boolean {
+  const dueAt = toDate(data.followUpDueAt);
+  const reason = str(data.followUpReason);
+  return Boolean(dueAt && dueAt.getTime() <= now.getTime() && (reason === "callback" || reason === "manual"));
+}
+
+/**
+ * Daily 10:00 IST push rule. Within 10 days this matches `isFollowUpDue`.
+ * Far-off events stay on the Follow Up tab after day 7, but push only on
+ * day 7, 14, 21… since last touch. Due callbacks still push every day.
+ */
+export function isFollowUpPushDue(data: Record<string, unknown>, now: Date): boolean {
+  if (!isFollowUpDue(data, now, { includePastEvent: false })) return false;
+  if (isPreEventConfirmDue(data, now)) return true;
+  if (isOpenCallbackReached(data, now)) return true;
+  const daysUntil = daysUntilFollowUpEvent(data, now);
+  if (daysUntil == null) return false;
+  if (daysUntil <= FOLLOW_UP_WINDOW_DAYS) return true;
+  const since = daysSinceFollowUpTouch(data, now);
+  return since != null && since >= FOLLOW_UP_FAR_CADENCE_DAYS && since % FOLLOW_UP_FAR_CADENCE_DAYS === 0;
 }
 
 /** Push copy for the pre-event confirm task. */

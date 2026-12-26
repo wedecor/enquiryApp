@@ -15,6 +15,10 @@ const int kFollowUpWindowDays = 10;
 /// Must match `FOLLOW_UP_QUIET_HOURS` in `functions/src/followUpsLogic.ts`.
 const int kFollowUpQuietHours = 48;
 
+/// Weekly cadence for New / In Talks events more than [kFollowUpWindowDays] away.
+/// Must match `FOLLOW_UP_FAR_CADENCE_DAYS` in `functions/src/followUpsLogic.ts`.
+const int kFollowUpFarCadenceDays = 7;
+
 /// Inclusive IST day window before first function for pre-event confirm.
 /// Must match `PRE_EVENT_CONFIRM_MIN/MAX_DAYS` in `functions/src/followUpsLogic.ts`.
 const int kPreEventConfirmMinDays = 1;
@@ -277,7 +281,50 @@ bool isFollowUpDue(Map<String, dynamic> enquiryData, DateTime now, {bool include
   final upcoming = earliestUpcomingFollowUpDay(enquiryData, now);
   if (upcoming == null) return false;
   final days = upcoming.difference(_istCalendarDay(now)).inDays;
-  return days >= 0 && days <= kFollowUpWindowDays;
+  if (days >= 0 && days <= kFollowUpWindowDays) return true;
+  if (days > kFollowUpWindowDays) return _isFarOffFollowUpDue(enquiryData, now);
+  return false;
+}
+
+/// Later of lastContactAt and lastReminderSentAt; otherwise createdAt.
+DateTime? followUpLastTouchAt(Map<String, dynamic> enquiryData) {
+  final contact = parseEnquiryDateTime(enquiryData['lastContactAt']);
+  final reminder = parseEnquiryDateTime(enquiryData['lastReminderSentAt']);
+  if (contact != null && reminder != null) {
+    return contact.isAfter(reminder) ? contact : reminder;
+  }
+  return contact ?? reminder ?? parseEnquiryDateTime(enquiryData['createdAt']);
+}
+
+/// IST calendar days since the last touch, or null when no touch timestamp exists.
+int? daysSinceFollowUpTouch(Map<String, dynamic> enquiryData, DateTime now) {
+  final touch = followUpLastTouchAt(enquiryData);
+  if (touch == null) return null;
+  return _istCalendarDay(now).difference(_istCalendarDay(touch)).inDays;
+}
+
+bool _isFarOffFollowUpDue(Map<String, dynamic> enquiryData, DateTime now) {
+  final days = daysSinceFollowUpTouch(enquiryData, now);
+  return days != null && days >= kFollowUpFarCadenceDays;
+}
+
+bool _isOpenCallbackReached(Map<String, dynamic> enquiryData, DateTime now) {
+  final dueAt = parseEnquiryDateTime(enquiryData['followUpDueAt']);
+  final reason = enquiryData['followUpReason'] as String?;
+  return dueAt != null && !dueAt.isAfter(now) && (reason == 'callback' || reason == 'manual');
+}
+
+/// Daily 10:00 IST push rule. Matches `isFollowUpPushDue` in followUpsLogic.ts.
+bool isFollowUpPushDue(Map<String, dynamic> enquiryData, DateTime now) {
+  if (!isFollowUpDue(enquiryData, now, includePastEvent: false)) return false;
+  if (isPreEventConfirmDue(enquiryData, now)) return true;
+  if (_isOpenCallbackReached(enquiryData, now)) return true;
+  final upcoming = earliestUpcomingFollowUpDay(enquiryData, now);
+  if (upcoming == null) return false;
+  final daysUntil = upcoming.difference(_istCalendarDay(now)).inDays;
+  if (daysUntil <= kFollowUpWindowDays) return true;
+  final since = daysSinceFollowUpTouch(enquiryData, now);
+  return since != null && since >= kFollowUpFarCadenceDays && since % kFollowUpFarCadenceDays == 0;
 }
 
 /// Alias kept for older call sites / tests.

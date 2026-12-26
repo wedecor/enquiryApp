@@ -86,7 +86,7 @@ class NotificationConfigTab extends ConsumerWidget {
               icon: Icons.event_repeat_rounded,
               title: 'Automatic follow-ups',
               subtitle: followUpsEnabled
-                  ? 'Daily 10 AM reminder for enquiries due a follow-up'
+                  ? 'Daily 10 AM within 10 days of the event, weekly before that'
                   : 'Off — Follow Up tab still shows due enquiries; no daily push',
               value: followUpsEnabled,
               onChanged: (value) async {
@@ -101,15 +101,6 @@ class NotificationConfigTab extends ConsumerWidget {
               },
             ),
             _WebsiteAssigneeTile(),
-            SettingsTile(
-              icon: Icons.alarm_rounded,
-              title: 'Follow-up every',
-              subtitle:
-                  'First reminder: next morning at 10:00 IST. After each completed '
-                  'follow-up: every ${config.reminderDaysDefault} days. Overdue after 24 h',
-              trailing: const Icon(Icons.edit_outlined),
-              onTap: () => _showReminderDaysDialog(context, ref, config),
-            ),
           ],
         ),
         const SettingsNote(
@@ -132,49 +123,6 @@ class NotificationConfigTab extends ConsumerWidget {
         content: Text(message),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('OK')),
-        ],
-      ),
-    );
-  }
-
-  void _showReminderDaysDialog(BuildContext context, WidgetRef ref, AppNotificationConfig config) {
-    final controller = TextEditingController(text: config.reminderDaysDefault.toString());
-
-    showDialog<void>(
-      context: context,
-      builder: (context) => GlassDialog(
-        icon: Icons.alarm_rounded,
-        title: 'Days between follow-ups (after one is done)',
-        content: TextFormField(
-          controller: controller,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Days'),
-          validator: (value) {
-            final days = int.tryParse(value ?? '');
-            if (days == null || days < 1 || days > 30) {
-              return 'Must be between 1 and 30 days';
-            }
-            return null;
-          },
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () async {
-              final days = int.tryParse(controller.text);
-              if (days != null && days >= 1 && days <= 30) {
-                final navigator = Navigator.of(context);
-                try {
-                  final updateConfig = ref.read(updateAppNotificationConfigProvider);
-                  await updateConfig(config.copyWith(reminderDaysDefault: days));
-                  navigator.pop();
-                } catch (e) {
-                  safeLog('reminder_days_update_error', {'error': e.toString()});
-                }
-              }
-            },
-            child: const Text('Save'),
-          ),
         ],
       ),
     );

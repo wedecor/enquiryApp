@@ -5,49 +5,74 @@
       "id": "in_talks_day_0",
       "expectDue": true,
       "expectPush": true,
-      "data": { "statusValue": "in_talks", "eventDate": "2026-11-07T00:00:00+05:30" }
+      "data": {
+        "statusValue": "in_talks",
+        "eventDate": "2026-11-07T00:00:00+05:30"
+      }
     },
     {
       "id": "in_talks_day_5",
       "expectDue": true,
       "expectPush": true,
-      "data": { "statusValue": "in_talks", "eventDate": "2026-11-12T00:00:00+05:30" }
+      "data": {
+        "statusValue": "in_talks",
+        "eventDate": "2026-11-12T00:00:00+05:30"
+      }
     },
     {
       "id": "in_talks_day_10",
       "expectDue": true,
       "expectPush": true,
-      "data": { "statusValue": "in_talks", "eventDate": "2026-11-17T00:00:00+05:30" }
+      "data": {
+        "statusValue": "in_talks",
+        "eventDate": "2026-11-17T00:00:00+05:30"
+      }
     },
     {
       "id": "in_talks_day_11",
       "expectDue": false,
       "expectPush": false,
-      "data": { "statusValue": "in_talks", "eventDate": "2026-11-18T00:00:00+05:30" }
+      "data": {
+        "statusValue": "in_talks",
+        "eventDate": "2026-11-18T00:00:00+05:30"
+      }
     },
     {
       "id": "new_day_3",
       "expectDue": true,
       "expectPush": true,
-      "data": { "statusValue": "new", "eventDate": "2026-11-10T00:00:00+05:30" }
+      "data": {
+        "statusValue": "new",
+        "eventDate": "2026-11-10T00:00:00+05:30"
+      }
     },
     {
       "id": "enquired_day_3",
       "expectDue": true,
       "expectPush": true,
-      "data": { "statusValue": "enquired", "eventDate": "2026-11-10T00:00:00+05:30" }
+      "data": {
+        "statusValue": "enquired",
+        "eventDate": "2026-11-10T00:00:00+05:30"
+      }
     },
     {
       "id": "approved_day_3",
       "expectDue": false,
       "expectPush": false,
-      "data": { "statusValue": "approved", "eventDate": "2026-11-10T00:00:00+05:30" }
+      "data": {
+        "statusValue": "approved",
+        "eventDate": "2026-11-10T00:00:00+05:30"
+      }
     },
     {
       "id": "merged_day_3",
       "expectDue": false,
       "expectPush": false,
-      "data": { "statusValue": "in_talks", "eventDate": "2026-11-10T00:00:00+05:30", "mergedInto": "x" }
+      "data": {
+        "statusValue": "in_talks",
+        "eventDate": "2026-11-10T00:00:00+05:30",
+        "mergedInto": "x"
+      }
     },
     {
       "id": "quiet_47h",
@@ -154,8 +179,16 @@
         "statusValue": "in_talks",
         "eventDate": "2026-11-30T00:00:00+05:30",
         "functions": [
-          { "id": "a", "eventType": "haldi", "date": "2026-11-12T00:00:00+05:30" },
-          { "id": "b", "eventType": "wedding", "date": "2026-11-30T00:00:00+05:30" }
+          {
+            "id": "a",
+            "eventType": "haldi",
+            "date": "2026-11-12T00:00:00+05:30"
+          },
+          {
+            "id": "b",
+            "eventType": "wedding",
+            "date": "2026-11-30T00:00:00+05:30"
+          }
         ]
       }
     },
@@ -218,6 +251,106 @@
         "eventDate": "2026-11-09T00:00:00+05:30",
         "approvedAt": "2026-10-01T10:00:00+05:30",
         "lastContactAt": "2026-11-07T10:00:00+05:30"
+      }
+    },
+    {
+      "id": "far_11_touch_6",
+      "expectDue": false,
+      "expectPush": false,
+      "data": {
+        "statusValue": "in_talks",
+        "eventDate": "2026-11-18T00:00:00+05:30",
+        "lastContactAt": "2026-11-01T12:00:00+05:30"
+      }
+    },
+    {
+      "id": "far_11_touch_7",
+      "expectDue": true,
+      "expectPush": true,
+      "data": {
+        "statusValue": "in_talks",
+        "eventDate": "2026-11-18T00:00:00+05:30",
+        "lastContactAt": "2026-10-31T12:00:00+05:30"
+      }
+    },
+    {
+      "id": "far_11_touch_8",
+      "expectDue": true,
+      "expectPush": false,
+      "data": {
+        "statusValue": "in_talks",
+        "eventDate": "2026-11-18T00:00:00+05:30",
+        "lastContactAt": "2026-10-30T12:00:00+05:30"
+      }
+    },
+    {
+      "id": "far_11_touch_14",
+      "expectDue": true,
+      "expectPush": true,
+      "data": {
+        "statusValue": "in_talks",
+        "eventDate": "2026-11-18T00:00:00+05:30",
+        "lastContactAt": "2026-10-24T12:00:00+05:30"
+      }
+    },
+    {
+      "id": "far_60_touch_6",
+      "expectDue": false,
+      "expectPush": false,
+      "data": {
+        "statusValue": "new",
+        "eventDate": "2027-01-06T00:00:00+05:30",
+        "lastContactAt": "2026-11-01T12:00:00+05:30"
+      }
+    },
+    {
+      "id": "far_60_touch_7",
+      "expectDue": true,
+      "expectPush": true,
+      "data": {
+        "statusValue": "new",
+        "eventDate": "2027-01-06T00:00:00+05:30",
+        "lastContactAt": "2026-10-31T12:00:00+05:30"
+      }
+    },
+    {
+      "id": "far_60_touch_8",
+      "expectDue": true,
+      "expectPush": false,
+      "data": {
+        "statusValue": "new",
+        "eventDate": "2027-01-06T00:00:00+05:30",
+        "lastContactAt": "2026-10-30T12:00:00+05:30"
+      }
+    },
+    {
+      "id": "far_60_touch_14",
+      "expectDue": true,
+      "expectPush": true,
+      "data": {
+        "statusValue": "new",
+        "eventDate": "2027-01-06T00:00:00+05:30",
+        "lastContactAt": "2026-10-24T12:00:00+05:30"
+      }
+    },
+    {
+      "id": "far_60_created_at_7",
+      "expectDue": true,
+      "expectPush": true,
+      "data": {
+        "statusValue": "in_talks",
+        "eventDate": "2027-01-06T00:00:00+05:30",
+        "createdAt": "2026-10-31T12:00:00+05:30"
+      }
+    },
+    {
+      "id": "day_10_unchanged",
+      "expectDue": true,
+      "expectPush": true,
+      "data": {
+        "statusValue": "in_talks",
+        "eventDate": "2026-11-17T00:00:00+05:30",
+        "lastContactAt": "2026-11-05T11:00:00+05:30"
       }
     }
   ]
