@@ -1,10 +1,10 @@
 {
-  "version": "2.0.58",
-  "buildNumber": 97,
-  "releaseDate": "2026-12-11",
+  "version": "2.0.59",
+  "buildNumber": 98,
+  "releaseDate": "2026-12-26",
   "releaseNotes": "Weekly reminders for events more than 10 days away. New Call back on date. Lead Source must be chosen. Website leads show where they came from.",
-  "downloadUrl": "https://wedecorenquries.web.app/android/we-decor-enquiries-2.0.58-97.apk",
-  "sha256": "90afbfd61a171418cf120859806d7e9185410ed8f03e18bc0d4b27d560c0341e",
+  "downloadUrl": "https://wedecorenquries.web.app/android/we-decor-enquiries-2.0.59-98.apk",
+  "sha256": "ecf2ce3ab73b40d54516c5df139a28cda8bdce5467f9e93d38ba7c9f6347544a",
   "forceUpdate": false,
   "minSupportedBuildNumber": 88,
   "features": [
