@@ -38,4 +38,34 @@ void main() {
     expect(find.text('Done'), findsNothing);
     expect(find.text('Change date'), findsNothing);
   });
+
+  testWidgets('contacted after the callback date shows Call back on…', (tester) async {
+    final due = DateTime.now().subtract(const Duration(days: 1));
+    await pumpSection(tester, {
+      'statusValue': 'in_talks',
+      'eventDate': eventSoon,
+      'followUpDueAt': Timestamp.fromDate(due),
+      'followUpReason': 'callback',
+      'lastContactAt': Timestamp.fromDate(DateTime.now()),
+    });
+
+    expect(find.text('Call back on…'), findsOneWidget);
+    expect(find.text('Done'), findsNothing);
+    expect(find.text('Change date'), findsNothing);
+  });
+
+  testWidgets('an event today with an open callback shows Done but not Change date', (
+    tester,
+  ) async {
+    await pumpSection(tester, {
+      'statusValue': 'in_talks',
+      'eventDate': Timestamp.fromDate(DateTime.now()),
+      'followUpDueAt': Timestamp.fromDate(DateTime.now().subtract(const Duration(hours: 1))),
+      'followUpReason': 'callback',
+    });
+
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('Change date'), findsNothing);
+    expect(find.text('Call back on…'), findsNothing);
+  });
 }

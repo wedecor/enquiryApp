@@ -77,18 +77,33 @@ class _FollowUpSectionState extends ConsumerState<FollowUpSection> {
     return DateTime(ist.year, ist.month, ist.day);
   }
 
+  DateTime _today() {
+    final today = IstDate.calendar(DateTime.now());
+    return DateTime(today.year, today.month, today.day);
+  }
+
+  /// Earlier of the event day and 365 days from today. Rules reject dates past 400 days.
+  DateTime _callbackLastDate() {
+    final cap = _today().add(const Duration(days: 365));
+    final eventDay = _eventDay();
+    if (eventDay == null || eventDay.isAfter(cap)) return cap;
+    return eventDay;
+  }
+
+  bool get _canPickLaterDay {
+    final tomorrow = _today().add(const Duration(days: 1));
+    return !_callbackLastDate().isBefore(tomorrow);
+  }
+
   bool get _eventIsTodayOrPast {
     final eventDay = _eventDay();
     if (eventDay == null) return false;
-    final today = IstDate.calendar(DateTime.now());
-    final todayDay = DateTime(today.year, today.month, today.day);
-    return !eventDay.isAfter(todayDay);
+    return !eventDay.isAfter(_today());
   }
 
   Future<void> _reschedule(FollowUpInfo info) async {
-    final today = IstDate.calendar(DateTime.now());
-    final tomorrow = DateTime(today.year, today.month, today.day + 1);
-    final last = _eventDay() ?? tomorrow;
+    final tomorrow = _today().add(const Duration(days: 1));
+    final last = _callbackLastDate();
     if (last.isBefore(tomorrow)) return;
     final date = await showDatePicker(
       context: context,
@@ -108,7 +123,7 @@ class _FollowUpSectionState extends ConsumerState<FollowUpSection> {
             enquiryId: widget.enquiryId,
             userId: userId,
             dueAt: dueAt,
-            previousDueAt: info.isCallbackSet ? info.dueAt : null,
+            previousDueAt: isCallbackOpen(widget.enquiryData) ? info.dueAt : null,
             note: note,
           ),
       'Callback set for ${DateFormat('d MMM').format(date)}',
@@ -148,7 +163,7 @@ class _FollowUpSectionState extends ConsumerState<FollowUpSection> {
     final t = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     final info = FollowUpInfo.fromData(widget.enquiryData);
-    final set = info.isCallbackSet;
+    final set = isCallbackOpen(widget.enquiryData);
     final due = set ? info.dueAt : null;
     String? dueLabel(String pattern) {
       if (due == null) return null;
@@ -186,10 +201,11 @@ class _FollowUpSectionState extends ConsumerState<FollowUpSection> {
                   onPressed: _busy ? null : () => _complete(info),
                   child: const Text('Done'),
                 ),
-                OutlinedButton(
-                  onPressed: _busy ? null : () => _reschedule(info),
-                  child: const Text('Change date'),
-                ),
+                if (_canPickLaterDay)
+                  OutlinedButton(
+                    onPressed: _busy ? null : () => _reschedule(info),
+                    child: const Text('Change date'),
+                  ),
               ],
             ],
           ),
