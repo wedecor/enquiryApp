@@ -205,10 +205,10 @@ function norm(value: string | null): string {
   return (value ?? "").trim().toLowerCase();
 }
 
-/** True for a Google or Meta click id, or a paid utm_medium. */
+/** True for a Google click id, or a paid utm_medium. fbclid is not proof of an ad. */
 export function isPaidClick(a: WebsiteAttribution | null): boolean {
   if (!a) return false;
-  if (a.gclid || a.fbclid) return true;
+  if (a.gclid) return true;
   return PAID_MEDIUMS.has(norm(a.utmMedium));
 }
 
@@ -224,18 +224,20 @@ function referrerHost(referrer: string | null): string {
 }
 
 /**
- * Lead source stored on the enquiry. Must be one of the app's source values
- * when that value exists in dropdowns/sources/items; otherwise the writer
- * falls back to google_website.
+ * Lead source stored on the enquiry. Known utm_source first, then the referrer
+ * host, then fbclid as a last guess (`instagram`), then google_website.
+ * Must be one of the app's source values when that value exists in
+ * dropdowns/sources/items; otherwise the writer falls back to google_website.
  */
 export function deriveSourceValue(a: WebsiteAttribution | null): string {
   if (!a) return SOURCE_VALUE;
   const source = norm(a.utmSource);
   if (source === "facebook" || source === "fb") return "facebook";
-  if (source === "instagram" || source === "ig" || source === "meta" || a.fbclid) return "instagram";
+  if (source === "instagram" || source === "ig" || source === "meta") return "instagram";
   const host = referrerHost(a.referrer);
   if (host.includes("instagram.")) return "instagram";
   if (host.includes("facebook.")) return "facebook";
+  if (a.fbclid) return "instagram";
   return SOURCE_VALUE;
 }
 

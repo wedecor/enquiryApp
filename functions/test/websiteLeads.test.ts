@@ -143,10 +143,46 @@ describe("website lead attribution (pure)", () => {
     if (typeof bare !== "string") assert.equal(bare.attribution, null);
   });
 
-  it("fbclid with no utm tags resolves to instagram and paid", () => {
+  it("fbclid with no utm tags resolves to instagram and is not paid", () => {
     const click = parseAttribution({ fbclid: "IwAR0abc" });
     assert.equal(deriveSourceValue(click), "instagram");
+    assert.equal(isPaidClick(click), false);
+  });
+
+  it("fbclid with a Facebook referrer is facebook and not paid", () => {
+    const click = parseAttribution({ fbclid: "IwAR0abc", referrer: "https://l.facebook.com/" });
+    assert.equal(deriveSourceValue(click), "facebook");
+    assert.equal(isPaidClick(click), false);
+  });
+
+  it("fbclid with an Instagram referrer is instagram and not paid", () => {
+    const click = parseAttribution({ fbclid: "IwAR0abc", referrer: "https://l.instagram.com/" });
+    assert.equal(deriveSourceValue(click), "instagram");
+    assert.equal(isPaidClick(click), false);
+  });
+
+  it("fbclid with utm_source=fb and paid medium is facebook and paid", () => {
+    const click = parseAttribution({ fbclid: "IwAR0abc", utmSource: "fb", utmMedium: "paid" });
+    assert.equal(deriveSourceValue(click), "facebook");
     assert.equal(isPaidClick(click), true);
+  });
+
+  it("fbclid with utm_source=ig and paid medium is instagram and paid", () => {
+    const click = parseAttribution({ fbclid: "IwAR0abc", utmSource: "ig", utmMedium: "paid" });
+    assert.equal(deriveSourceValue(click), "instagram");
+    assert.equal(isPaidClick(click), true);
+  });
+
+  it("fbclid with utm_source=an and paid medium is instagram and paid", () => {
+    const click = parseAttribution({ fbclid: "IwAR0abc", utmSource: "an", utmMedium: "paid" });
+    assert.equal(deriveSourceValue(click), "instagram");
+    assert.equal(isPaidClick(click), true);
+  });
+
+  it("a Google referrer with no click id is google_website and not paid", () => {
+    const visit = parseAttribution({ referrer: "https://www.google.com/" });
+    assert.equal(deriveSourceValue(visit), "google_website");
+    assert.equal(isPaidClick(visit), false);
   });
 
   it("an organic Instagram referrer resolves to instagram and is not paid", () => {
