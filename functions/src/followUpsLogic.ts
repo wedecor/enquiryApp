@@ -378,10 +378,10 @@ export function reminderContent(
   };
 }
 
-/** False when lastContactAt or lastReminderSentAt is within FOLLOW_UP_QUIET_HOURS. */
+/** False when lastContactAt, lastReminderSentAt, or followUpLastCompletedAt is within FOLLOW_UP_QUIET_HOURS. */
 export function isOutsideQuietWindow(data: Record<string, unknown>, now: Date): boolean {
   const cutoff = now.getTime() - FOLLOW_UP_QUIET_HOURS * 60 * 60 * 1000;
-  for (const key of ["lastContactAt", "lastReminderSentAt"] as const) {
+  for (const key of ["lastContactAt", "lastReminderSentAt", "followUpLastCompletedAt"] as const) {
     const at = toDate(data[key]);
     // "older than now − 48h" → equal to cutoff still counts as within the quiet window.
     if (at && at.getTime() >= cutoff) return false;
@@ -454,12 +454,14 @@ export function isFollowUpDue(
   return false;
 }
 
-/** Later of lastContactAt and lastReminderSentAt; otherwise createdAt. */
+/** Latest of lastContactAt, lastReminderSentAt, and followUpLastCompletedAt; otherwise createdAt. */
 export function followUpLastTouchAt(data: Record<string, unknown>): Date | null {
-  const contact = toDate(data.lastContactAt);
-  const reminder = toDate(data.lastReminderSentAt);
-  if (contact && reminder) return contact.getTime() >= reminder.getTime() ? contact : reminder;
-  return contact ?? reminder ?? toDate(data.createdAt);
+  let latest: Date | null = null;
+  for (const key of ["lastContactAt", "lastReminderSentAt", "followUpLastCompletedAt"] as const) {
+    const at = toDate(data[key]);
+    if (at && (!latest || at.getTime() > latest.getTime())) latest = at;
+  }
+  return latest ?? toDate(data.createdAt);
 }
 
 /** IST calendar days since the last touch, or null when no touch timestamp exists. */

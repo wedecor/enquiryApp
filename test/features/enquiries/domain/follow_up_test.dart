@@ -17,6 +17,7 @@ void main() {
       'lastContactAt',
       'lastReminderSentAt',
       'followUpDueAt',
+      'followUpLastCompletedAt',
       'pastEventReviewAt',
       'createdAt',
       'approvedAt',

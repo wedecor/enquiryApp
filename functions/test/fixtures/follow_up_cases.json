@@ -411,6 +411,47 @@
         "followUpReason": "auto",
         "createdAt": "2026-11-06T12:00:00+05:30"
       }
+    },
+    {
+      "id": "done_today_event_in_5",
+      "expectDue": false,
+      "expectPush": false,
+      "data": {
+        "statusValue": "in_talks",
+        "eventDate": "2026-11-12T00:00:00+05:30",
+        "followUpLastCompletedAt": "2026-11-07T10:00:00+05:30"
+      }
+    },
+    {
+      "id": "done_today_far_event_old_contact",
+      "expectDue": false,
+      "expectPush": false,
+      "data": {
+        "statusValue": "in_talks",
+        "eventDate": "2027-01-06T00:00:00+05:30",
+        "lastContactAt": "2026-10-24T12:00:00+05:30",
+        "followUpLastCompletedAt": "2026-11-07T10:00:00+05:30"
+      }
+    },
+    {
+      "id": "done_3_days_ago_event_in_5",
+      "expectDue": true,
+      "expectPush": true,
+      "data": {
+        "statusValue": "in_talks",
+        "eventDate": "2026-11-12T00:00:00+05:30",
+        "followUpLastCompletedAt": "2026-11-04T12:00:00+05:30"
+      }
+    },
+    {
+      "id": "done_7_days_ago_event_in_60",
+      "expectDue": true,
+      "expectPush": true,
+      "data": {
+        "statusValue": "in_talks",
+        "eventDate": "2027-01-06T00:00:00+05:30",
+        "followUpLastCompletedAt": "2026-10-31T12:00:00+05:30"
+      }
     }
   ]
 }

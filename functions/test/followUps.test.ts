@@ -41,7 +41,7 @@ function enquiry(over: Record<string, unknown> = {}): Record<string, unknown> {
 
 function hydrateFixtureData(raw: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { ...raw };
-  for (const key of ["eventDate", "lastContactAt", "lastReminderSentAt", "followUpDueAt", "pastEventReviewAt", "createdAt", "approvedAt"]) {
+  for (const key of ["eventDate", "lastContactAt", "lastReminderSentAt", "followUpDueAt", "followUpLastCompletedAt", "pastEventReviewAt", "createdAt", "approvedAt"]) {
     if (typeof out[key] === "string") out[key] = new Date(out[key] as string);
   }
   if (Array.isArray(out.functions)) {

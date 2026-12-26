@@ -220,10 +220,11 @@ bool _isFollowUpPipelineStatus(String? statusValue) {
   return status == EnquiryStatus.newEnquiry || status == EnquiryStatus.inTalks;
 }
 
-/// False when lastContactAt or lastReminderSentAt is within [kFollowUpQuietHours].
+/// False when lastContactAt, lastReminderSentAt, or followUpLastCompletedAt is
+/// within [kFollowUpQuietHours].
 bool isOutsideQuietWindow(Map<String, dynamic> enquiryData, DateTime now) {
   final cutoff = now.subtract(const Duration(hours: kFollowUpQuietHours));
-  for (final key in ['lastContactAt', 'lastReminderSentAt']) {
+  for (final key in ['lastContactAt', 'lastReminderSentAt', 'followUpLastCompletedAt']) {
     final at = parseEnquiryDateTime(enquiryData[key]);
     // Equal to cutoff still counts as within the quiet window.
     if (at != null && !at.isBefore(cutoff)) return false;
@@ -286,14 +287,15 @@ bool isFollowUpDue(Map<String, dynamic> enquiryData, DateTime now, {bool include
   return false;
 }
 
-/// Later of lastContactAt and lastReminderSentAt; otherwise createdAt.
+/// Latest of lastContactAt, lastReminderSentAt, and followUpLastCompletedAt;
+/// otherwise createdAt.
 DateTime? followUpLastTouchAt(Map<String, dynamic> enquiryData) {
-  final contact = parseEnquiryDateTime(enquiryData['lastContactAt']);
-  final reminder = parseEnquiryDateTime(enquiryData['lastReminderSentAt']);
-  if (contact != null && reminder != null) {
-    return contact.isAfter(reminder) ? contact : reminder;
+  DateTime? latest;
+  for (final key in ['lastContactAt', 'lastReminderSentAt', 'followUpLastCompletedAt']) {
+    final at = parseEnquiryDateTime(enquiryData[key]);
+    if (at != null && (latest == null || at.isAfter(latest))) latest = at;
   }
-  return contact ?? reminder ?? parseEnquiryDateTime(enquiryData['createdAt']);
+  return latest ?? parseEnquiryDateTime(enquiryData['createdAt']);
 }
 
 /// IST calendar days since the last touch, or null when no touch timestamp exists.
