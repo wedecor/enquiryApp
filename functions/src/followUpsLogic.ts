@@ -437,13 +437,14 @@ export function isFollowUpDue(
   // Every function day already passed → never due (incl. manual / callback).
   if (eventFunctionsOf(data).length > 0 && allEventDaysPassed(data, now)) return false;
 
-  if (!isOutsideQuietWindow(data, now)) return false;
+  // Open callback / manual date is checked before the 48h quiet window, so
+  // "call me tomorrow" set during a call is due the next morning.
+  if (isCallbackOpen(data)) {
+    const dueAt = toDate(data.followUpDueAt);
+    return Boolean(dueAt && dueAt.getTime() <= now.getTime());
+  }
 
-  // Manual / callback reschedule: hidden until due; once due, ignore the 10-day window.
-  const manualDue = toDate(data.followUpDueAt);
-  if (manualDue && manualDue.getTime() > now.getTime()) return false;
-  const reason = str(data.followUpReason);
-  if (manualDue && (reason === "callback" || reason === "manual")) return true;
+  if (!isOutsideQuietWindow(data, now)) return false;
 
   const upcoming = earliestUpcomingFunctionDate(data, now);
   if (!upcoming) return false;
@@ -473,10 +474,21 @@ function isFarOffFollowUpDue(data: Record<string, unknown>, now: Date): boolean 
   return days != null && days >= FOLLOW_UP_FAR_CADENCE_DAYS;
 }
 
-function isOpenCallbackReached(data: Record<string, unknown>, now: Date): boolean {
+/** callback/manual date with no contact or reminder at or after that time. */
+export function isCallbackOpen(data: Record<string, unknown>): boolean {
   const dueAt = toDate(data.followUpDueAt);
   const reason = str(data.followUpReason);
-  return Boolean(dueAt && dueAt.getTime() <= now.getTime() && (reason === "callback" || reason === "manual"));
+  if (!dueAt || (reason !== "callback" && reason !== "manual")) return false;
+  for (const key of ["lastContactAt", "lastReminderSentAt"] as const) {
+    const at = toDate(data[key]);
+    if (at && at.getTime() >= dueAt.getTime()) return false;
+  }
+  return true;
+}
+
+function isOpenCallbackReached(data: Record<string, unknown>, now: Date): boolean {
+  const dueAt = toDate(data.followUpDueAt);
+  return isCallbackOpen(data) && Boolean(dueAt && dueAt.getTime() <= now.getTime());
 }
 
 /**
@@ -548,6 +560,15 @@ export function followUpNotificationContent(
         year: "numeric",
       }).format(eventDate)
     : "";
+  if (isCallbackOpen(data)) {
+    const note = str(data.followUpNote);
+    return {
+      title: `Call back ${customer}`,
+      body: truncate(note ?? [typeLabel, dateLabel].filter(Boolean).join(" · "), 500),
+      type: "follow_up_due",
+      data: { type: "follow_up_due", enquiryId, reason: "callback" },
+    };
+  }
   const title =
     daysUntil === 0
       ? "Follow up: event today"

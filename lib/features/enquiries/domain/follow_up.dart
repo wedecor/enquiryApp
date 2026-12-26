@@ -72,6 +72,10 @@ class FollowUpInfo {
 
   bool get isCallback => reason == 'callback';
 
+  /// Only callback / manual dates count as a set "Call back on" reminder.
+  /// Leftover `auto` dates from the old pipeline are treated as unset.
+  bool get isCallbackSet => dueAt != null && (reason == 'callback' || reason == 'manual');
+
   FollowUpState stateAt(DateTime now, {int overdueHours = defaultOverdueHours}) {
     final due = dueAt;
     if (due == null) return FollowUpState.none;

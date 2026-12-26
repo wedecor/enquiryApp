@@ -270,13 +270,13 @@ bool isFollowUpDue(Map<String, dynamic> enquiryData, DateTime now, {bool include
     return false;
   }
 
-  if (!isOutsideQuietWindow(enquiryData, now)) return false;
+  // Open callback / manual date is checked before the 48h quiet window.
+  if (isCallbackOpen(enquiryData)) {
+    final dueAt = parseEnquiryDateTime(enquiryData['followUpDueAt']);
+    return dueAt != null && !dueAt.isAfter(now);
+  }
 
-  // Manual / callback reschedule: hidden until due; once due, ignore the 10-day window.
-  final manualDue = parseEnquiryDateTime(enquiryData['followUpDueAt']);
-  if (manualDue != null && manualDue.isAfter(now)) return false;
-  final reason = enquiryData['followUpReason'] as String?;
-  if (manualDue != null && (reason == 'callback' || reason == 'manual')) return true;
+  if (!isOutsideQuietWindow(enquiryData, now)) return false;
 
   final upcoming = earliestUpcomingFollowUpDay(enquiryData, now);
   if (upcoming == null) return false;
@@ -308,10 +308,21 @@ bool _isFarOffFollowUpDue(Map<String, dynamic> enquiryData, DateTime now) {
   return days != null && days >= kFollowUpFarCadenceDays;
 }
 
-bool _isOpenCallbackReached(Map<String, dynamic> enquiryData, DateTime now) {
+/// callback/manual date with no contact or reminder at or after that time.
+bool isCallbackOpen(Map<String, dynamic> enquiryData) {
   final dueAt = parseEnquiryDateTime(enquiryData['followUpDueAt']);
   final reason = enquiryData['followUpReason'] as String?;
-  return dueAt != null && !dueAt.isAfter(now) && (reason == 'callback' || reason == 'manual');
+  if (dueAt == null || (reason != 'callback' && reason != 'manual')) return false;
+  for (final key in ['lastContactAt', 'lastReminderSentAt']) {
+    final at = parseEnquiryDateTime(enquiryData[key]);
+    if (at != null && !at.isBefore(dueAt)) return false;
+  }
+  return true;
+}
+
+bool _isOpenCallbackReached(Map<String, dynamic> enquiryData, DateTime now) {
+  final dueAt = parseEnquiryDateTime(enquiryData['followUpDueAt']);
+  return isCallbackOpen(enquiryData) && dueAt != null && !dueAt.isAfter(now);
 }
 
 /// Daily 10:00 IST push rule. Matches `isFollowUpPushDue` in followUpsLogic.ts.

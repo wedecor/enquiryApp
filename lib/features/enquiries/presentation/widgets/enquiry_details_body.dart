@@ -26,6 +26,7 @@ import 'event_day_section.dart';
 import 'event_details_section.dart';
 import 'event_functions_section.dart';
 import 'expenses_section.dart';
+import 'follow_up_section.dart';
 import 'payment_section.dart';
 import 'quotation_section.dart';
 import 'review_received_card.dart';
@@ -88,6 +89,9 @@ class EnquiryDetailsBody extends StatelessWidget {
         sourceLabel: labels.sourceLabel,
         attributionLabel: (enquiryData['attributionLabel'] as String?)?.trim(),
       ),
+      if (FollowUpSection.shouldShow(enquiryData) &&
+          (userRole == UserRole.admin || (enquiryData['assignedTo'] as String?) == currentUserId))
+        FollowUpSection(enquiryId: enquiryId, enquiryData: enquiryData, canAct: true),
       EventFunctionsSection(
         enquiryId: enquiryId,
         enquiryData: enquiryData,

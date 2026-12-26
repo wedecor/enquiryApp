@@ -10,10 +10,10 @@ final followUpServiceProvider = Provider<FollowUpService>((ref) {
   return FollowUpService(ref.watch(firestoreServiceProvider), ref.watch(auditServiceProvider));
 });
 
-/// Staff/admin actions on an enquiry's automatic follow-up.
+/// Staff/admin actions on an enquiry's "Call back on" date.
 ///
-/// Scheduled follow-up system is switched off — unused by the UI (Nov 2026).
-/// Kept so existing docs / rules / history remain valid if re-enabled.
+/// The old scheduled cadence stays off. These writes still match
+/// `isFollowUpReschedule` / `isFollowUpCompletion` in firestore.rules.
 ///
 /// Each action bumps `followUpSeq` and clears `followUpNotifiedStage` in the same
 /// write (required by firestore.rules).
