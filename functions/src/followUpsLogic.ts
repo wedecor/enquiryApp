@@ -488,7 +488,7 @@ export function isCallbackOpen(data: Record<string, unknown>): boolean {
   return true;
 }
 
-function isOpenCallbackReached(data: Record<string, unknown>, now: Date): boolean {
+export function isOpenCallbackReached(data: Record<string, unknown>, now: Date): boolean {
   const dueAt = toDate(data.followUpDueAt);
   return isCallbackOpen(data) && Boolean(dueAt && dueAt.getTime() <= now.getTime());
 }

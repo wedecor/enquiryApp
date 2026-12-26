@@ -18,6 +18,7 @@ import {
   followUpNotificationId,
   isFollowUpEligible,
   isFollowUpPushDue,
+  isOpenCallbackReached,
   isPreEventConfirmDue,
   nextAutoDueAt,
   nextIstSlot,
@@ -169,7 +170,7 @@ export type ReminderRunStats = {
   preEvent: number;
 };
 
-type ReminderMatch = {
+export type ReminderMatch = {
   id: string;
   data: Record<string, unknown>;
   eventDate: Date;
@@ -179,26 +180,12 @@ type ReminderMatch = {
 
 function reminderGroup(match: ReminderMatch, now: Date): number {
   if (match.preEvent) return 0;
-  const dueAt = match.data.followUpDueAt;
-  const reason = match.data.followUpReason;
-  const due =
-    dueAt instanceof Date
-      ? dueAt
-      : dueAt && typeof (dueAt as { toDate?: unknown }).toDate === "function"
-        ? (dueAt as { toDate: () => Date }).toDate()
-        : null;
-  if (
-    due &&
-    due.getTime() <= now.getTime() &&
-    (reason === "callback" || reason === "manual")
-  ) {
-    return 1;
-  }
+  if (isOpenCallbackReached(match.data, now)) return 1;
   if (match.daysUntil <= FOLLOW_UP_WINDOW_DAYS) return 2;
   return 3;
 }
 
-function compareReminderMatches(a: ReminderMatch, b: ReminderMatch, now: Date): number {
+export function compareReminderMatches(a: ReminderMatch, b: ReminderMatch, now: Date): number {
   const group = reminderGroup(a, now) - reminderGroup(b, now);
   if (group !== 0) return group;
   if (a.daysUntil !== b.daysUntil) return a.daysUntil - b.daysUntil;

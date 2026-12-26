@@ -19,7 +19,7 @@ import {
   reminderRecipients,
   reminderStageDue,
 } from "../src/followUpsLogic";
-import { applyFollowUpOnWrite, runFollowUpReminders } from "../src/followUps";
+import { applyFollowUpOnWrite, compareReminderMatches, runFollowUpReminders } from "../src/followUps";
 import { clearEmulator, hasEmulator, inbox, seedUsers, testDb } from "./helpers";
 
 /** Old schedule still works when explicitly enabled. */
@@ -325,6 +325,47 @@ describe("daily follow-up reminders (emulator)", { skip: !hasEmulator }, () => {
     assert.equal(stats.sent, 5);
     const items = await followUpInbox("staff1");
     assert.ok(items.some((n) => n.id === "pec_confirm1"));
+  });
+});
+
+describe("reminder order (pure)", () => {
+  it("a finished callback sorts with the normal follow-ups", () => {
+    const now = ist("2026-11-07T12:00");
+    const near = {
+      id: "near",
+      data: { statusValue: "in_talks", eventDate: ist("2026-11-09T00:00") },
+      eventDate: ist("2026-11-09T00:00"),
+      daysUntil: 2,
+      preEvent: false,
+    };
+    const finished = {
+      id: "finished",
+      data: {
+        statusValue: "in_talks",
+        eventDate: ist("2026-11-15T00:00"),
+        followUpDueAt: ist("2026-11-07T09:00"),
+        followUpReason: "callback",
+        lastContactAt: ist("2026-11-07T10:00"),
+      },
+      eventDate: ist("2026-11-15T00:00"),
+      daysUntil: 8,
+      preEvent: false,
+    };
+    const open = {
+      id: "open",
+      data: {
+        statusValue: "in_talks",
+        eventDate: ist("2026-11-15T00:00"),
+        followUpDueAt: ist("2026-11-07T09:00"),
+        followUpReason: "callback",
+      },
+      eventDate: ist("2026-11-15T00:00"),
+      daysUntil: 8,
+      preEvent: false,
+    };
+    assert.ok(compareReminderMatches(near, finished, now) < 0);
+    assert.ok(compareReminderMatches(open, near, now) < 0);
+    assert.ok(compareReminderMatches(finished, near, now) > 0);
   });
 });
 
