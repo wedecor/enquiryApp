@@ -27,7 +27,8 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
 
   /// Once the admin picks an assignee manually, lookup won't overwrite it.
   bool _assigneeTouchedByUser = false;
-  String _selectedSource = 'instagram'; // default — user changes at creation
+  String? _selectedSource;
+
   /// Create mode: default ON so manual enquiries don't look "uncontacted".
   bool _alreadySpokeToCustomer = true;
   final List<XFile> _selectedImages = [];
@@ -146,9 +147,9 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
           _initialAssignedTo = _selectedAssignedTo;
 
           final sourceValue = (data['sourceValue'] ?? data['source']) as String?;
-          if (sourceValue != null && sourceValue.trim().isNotEmpty) {
-            _selectedSource = sourceValue.trim();
-          }
+          _selectedSource = sourceValue != null && sourceValue.trim().isNotEmpty
+              ? sourceValue.trim()
+              : null;
 
           final guestCount = data['guestCount'];
           if (guestCount != null) {
@@ -653,6 +654,13 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       return;
     }
 
+    if (_selectedSource == null || _selectedSource!.trim().isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Please select a lead source')));
+      return;
+    }
+
     if (!await _confirmPossibleDuplicate()) return;
     if (!mounted) return;
 
@@ -723,7 +731,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
         ? null
         : dropdownLookup.labelForPaymentStatus(paymentStatusValue);
 
-    final sourceValue = _selectedSource;
+    final sourceValue = _selectedSource!;
     final sourceLabel = dropdownLookup.labelForSource(sourceValue);
 
     final quoteFields = isAdmin ? _quoteFields(const {}) : const <String, Object?>{};
@@ -961,7 +969,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
         ? dropdownLookup.labelForPriority(priorityValue)
         : null;
 
-    final sourceValue = _selectedSource;
+    final sourceValue = _selectedSource!;
     final sourceLabel = dropdownLookup.labelForSource(sourceValue);
 
     final newCustomerName = tidyPersonName(_nameController.text);

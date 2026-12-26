@@ -42,9 +42,9 @@ void main() {
       expect(v[EnquiryEditField.images], ['a.jpg', 'b.jpg']);
     });
 
-    test('defaults a missing source like the form does', () {
+    test('leaves a missing source empty like the form does', () {
       final v = _values(_doc(extra: {'sourceValue': null, 'source': null}));
-      expect(v[EnquiryEditField.source], kEnquiryEditDefaultSource);
+      expect(v[EnquiryEditField.source], isNull);
     });
 
     test('falls back to legacy description / eventType', () {

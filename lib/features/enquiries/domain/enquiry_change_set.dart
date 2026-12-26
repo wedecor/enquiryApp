@@ -443,15 +443,12 @@ EnquiryEditValues enquiryEditValues({
   };
 }
 
-/// Source an enquiry gets in the form when it has none stored.
-const String kEnquiryEditDefaultSource = 'instagram';
-
 /// Snapshot of a stored enquiry (money merged in, as `getEnquiryWithFinancials`
 /// returns it). Mirrors how the edit form hydrates its controllers, so an
 /// untouched form diffs as unchanged.
 EnquiryEditValues enquiryEditValuesFromData(Map<String, dynamic> data) {
   final guestRaw = data['guestCount'];
-  final source = _text(data['sourceValue'] ?? data['source']) ?? kEnquiryEditDefaultSource;
+  final source = _text(data['sourceValue'] ?? data['source']);
   final functions = functionsOf(data);
   return enquiryEditValues(
     name: data['customerName'] as String?,
