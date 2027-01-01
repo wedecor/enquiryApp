@@ -43,6 +43,45 @@ class EventDayTimes {
   bool get hasSetup => setupStart != null && setupStart!.isNotEmpty;
 }
 
+/// What the crew needs for one function of a multi-function booking: its own times and
+/// venue contact. Crew and vehicle are shared by the whole booking.
+class EventDayFunctionDetails {
+  const EventDayFunctionDetails({
+    this.times = const EventDayTimes(),
+    this.venueContactName,
+    this.venueContactPhone,
+    this.accessNotes,
+  });
+
+  final EventDayTimes times;
+  final String? venueContactName;
+  final String? venueContactPhone;
+  final String? accessNotes;
+
+  factory EventDayFunctionDetails.fromMap(Map<String, dynamic> data) => EventDayFunctionDetails(
+    times: EventDayTimes.fromMap(data),
+    venueContactName: (data['venueContactName'] as String?)?.trim(),
+    venueContactPhone: (data['venueContactPhone'] as String?)?.trim(),
+    accessNotes: (data['accessNotes'] as String?)?.trim(),
+  );
+
+  Map<String, Object?> toMap() => {
+    ...times.toMap(),
+    ..._venueFields(venueContactName, venueContactPhone, accessNotes),
+  };
+}
+
+/// Non-empty venue fields, cut to the lengths the sheet allows.
+Map<String, Object?> _venueFields(String? name, String? phone, String? notes) => {
+  if (name != null && name.isNotEmpty)
+    'venueContactName': _capped(name, EventDaySheet.maxVenueName),
+  if (phone != null && phone.isNotEmpty) 'venueContactPhone': phone,
+  if (notes != null && notes.isNotEmpty)
+    'accessNotes': _capped(notes, EventDaySheet.maxAccessNotes),
+};
+
+String _capped(String value, int max) => value.length > max ? value.substring(0, max) : value;
+
 /// `enquiries/{id}.eventDay` — ops sheet for the booking day.
 class EventDaySheet {
   const EventDaySheet({
@@ -56,7 +95,9 @@ class EventDaySheet {
   });
 
   final EventDayTimes times;
-  final Map<String, EventDayTimes> byFunction;
+
+  /// Per-function details of a multi-function booking, keyed by function id.
+  final Map<String, EventDayFunctionDetails> byFunction;
   final List<EventDayCrewMember> crew;
   final String? vehicle;
   final String? venueContactName;
@@ -72,12 +113,12 @@ class EventDaySheet {
     final raw = enquiry['eventDay'];
     if (raw is! Map) return const EventDaySheet();
     final data = Map<String, dynamic>.from(raw);
-    final byFn = <String, EventDayTimes>{};
+    final byFn = <String, EventDayFunctionDetails>{};
     final rawBy = data['byFunction'];
     if (rawBy is Map) {
       rawBy.forEach((k, v) {
         if (v is Map) {
-          byFn[k.toString()] = EventDayTimes.fromMap(Map<String, dynamic>.from(v));
+          byFn[k.toString()] = EventDayFunctionDetails.fromMap(Map<String, dynamic>.from(v));
         }
       });
     }
@@ -104,12 +145,17 @@ class EventDaySheet {
     );
   }
 
-  EventDayTimes timesFor(String? functionId) {
-    if (functionId != null && byFunction.containsKey(functionId)) {
-      return byFunction[functionId]!;
-    }
-    return times;
-  }
+  EventDayTimes timesFor(String? functionId) => detailsFor(functionId).times;
+
+  /// Details of one function; the booking-level ones when it has none of its own.
+  EventDayFunctionDetails detailsFor(String? functionId) =>
+      byFunction[functionId] ??
+      EventDayFunctionDetails(
+        times: times,
+        venueContactName: venueContactName,
+        venueContactPhone: venueContactPhone,
+        accessNotes: accessNotes,
+      );
 
   Map<String, Object?> toMap() {
     final byFn = <String, Object?>{};
@@ -123,21 +169,13 @@ class EventDaySheet {
       if (crew.isNotEmpty) 'crew': crew.map((e) => e.toMap()).toList(),
       if (vehicle != null && vehicle!.isNotEmpty)
         'vehicle': vehicle!.length > maxVehicle ? vehicle!.substring(0, maxVehicle) : vehicle,
-      if (venueContactName != null && venueContactName!.isNotEmpty)
-        'venueContactName': venueContactName!.length > maxVenueName
-            ? venueContactName!.substring(0, maxVenueName)
-            : venueContactName,
-      if (venueContactPhone != null && venueContactPhone!.isNotEmpty)
-        'venueContactPhone': venueContactPhone,
-      if (accessNotes != null && accessNotes!.isNotEmpty)
-        'accessNotes': accessNotes!.length > maxAccessNotes
-            ? accessNotes!.substring(0, maxAccessNotes)
-            : accessNotes,
+      ..._venueFields(venueContactName, venueContactPhone, accessNotes),
     };
   }
 }
 
 /// Pure WhatsApp / share body for the event-day sheet (never includes money).
+/// [venue] = the shared function's details; the booking-level ones when null.
 String buildEventDayShareText({
   required String eventTypeLabel,
   required String customerName,
@@ -147,7 +185,9 @@ String buildEventDayShareText({
   String? mapsUrl,
   required EventDaySheet sheet,
   required List<({String name, int qty})> checklist,
+  EventDayFunctionDetails? venue,
 }) {
+  final contact = venue ?? sheet.detailsFor(null);
   final buf = StringBuffer();
   buf.writeln('*$eventTypeLabel — $customerName*');
   final setup = times.setupStart ?? '—';
@@ -167,12 +207,12 @@ String buildEventDayShareText({
     }
     buf.writeln();
   }
-  final vName = sheet.venueContactName?.trim() ?? '';
-  final vPhone = sheet.venueContactPhone?.trim() ?? '';
+  final vName = contact.venueContactName?.trim() ?? '';
+  final vPhone = contact.venueContactPhone?.trim() ?? '';
   if (vName.isNotEmpty || vPhone.isNotEmpty) {
     buf.writeln('☎️ Venue: ${[vName, vPhone].where((s) => s.isNotEmpty).join(' ')}');
   }
-  final notes = sheet.accessNotes?.trim() ?? '';
+  final notes = contact.accessNotes?.trim() ?? '';
   if (notes.isNotEmpty) buf.writeln('📝 $notes');
 
   final visible = checklist.where((c) => c.name.trim().isNotEmpty).toList();

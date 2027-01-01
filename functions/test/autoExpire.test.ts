@@ -72,7 +72,7 @@ describe("autoExpireEnquiries (emulator)", { skip: !hasEmulator }, () => {
     assert.ok(doc.get("completedAt"));
     const history = (await ref("booked").collection("history").get()).docs.map((d) => d.data());
     assert.ok(history.some((h) => h.field_changed === "statusValue" && h.new_value === "completed"));
-    assert.equal((await inbox(db, "staff1")).filter((n) => n.title === "Enquiry Auto-Completed").length, 1);
+    assert.equal((await inbox(db, "staff1")).filter((n) => String(n.title).endsWith(" is done")).length, 1);
     assert.equal((await runAutoExpire(db, NOW)).changed, 0, "idempotent");
   });
 

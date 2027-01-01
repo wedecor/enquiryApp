@@ -87,6 +87,7 @@ describe("searchEnquiries (emulator)", { skip: !hasEmulator }, () => {
       enq("a1").set({
         customerName: "Priya Sharma",
         customerNameLower: "priya sharma",
+        nameSearch: ["sh", "sha", "shar", "sharm", "sharma"],
         phoneNormalized: "9876543210",
         statusValue: "completed",
         assignedTo: "staff1",
@@ -119,6 +120,12 @@ describe("searchEnquiries (emulator)", { skip: !hasEmulator }, () => {
     assert.deepEqual(ids(await handleSearchEnquiries(db, "admin1", { query: "Priy" })), ["a1", "a2"]);
     assert.deepEqual(ids(await handleSearchEnquiries(db, "admin1", { query: "98765" })), ["a1", "a2"]);
     assert.deepEqual(ids(await handleSearchEnquiries(db, "admin1", { query: "+91 9123" })), ["other"]);
+  });
+
+  it("finds a customer by a later word of the name", async () => {
+    assert.deepEqual(ids(await handleSearchEnquiries(db, "admin1", { query: "sharma" })), ["a1"]);
+    assert.deepEqual(ids(await handleSearchEnquiries(db, "staff1", { query: "Shar" })), ["a1"]);
+    assert.deepEqual(ids(await handleSearchEnquiries(db, "staff2", { query: "sharma" })), []);
   });
 
   it("staff only see enquiries assigned to them", async () => {

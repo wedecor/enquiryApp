@@ -452,6 +452,78 @@
         "eventDate": "2027-01-06T00:00:00+05:30",
         "followUpLastCompletedAt": "2026-10-31T12:00:00+05:30"
       }
+    },
+    {
+      "id": "no_date_touch_6",
+      "expectDue": false,
+      "expectPush": false,
+      "data": {
+        "statusValue": "in_talks",
+        "eventDate": null,
+        "lastContactAt": "2026-11-01T12:00:00+05:30"
+      }
+    },
+    {
+      "id": "no_date_touch_7",
+      "expectDue": true,
+      "expectPush": true,
+      "data": {
+        "statusValue": "in_talks",
+        "eventDate": null,
+        "lastContactAt": "2026-10-31T12:00:00+05:30"
+      }
+    },
+    {
+      "id": "no_date_touch_8",
+      "expectDue": true,
+      "expectPush": false,
+      "data": {
+        "statusValue": "in_talks",
+        "eventDate": null,
+        "lastContactAt": "2026-10-30T12:00:00+05:30"
+      }
+    },
+    {
+      "id": "no_date_new_created_7_days_ago",
+      "expectDue": true,
+      "expectPush": true,
+      "data": {
+        "statusValue": "new",
+        "eventDate": null,
+        "createdAt": "2026-10-31T09:00:00+05:30"
+      }
+    },
+    {
+      "id": "no_date_created_today",
+      "expectDue": false,
+      "expectPush": false,
+      "data": {
+        "statusValue": "new",
+        "eventDate": null,
+        "createdAt": "2026-11-07T09:00:00+05:30"
+      }
+    },
+    {
+      "id": "no_date_callback_reached",
+      "expectDue": true,
+      "expectPush": true,
+      "data": {
+        "statusValue": "in_talks",
+        "eventDate": null,
+        "followUpReason": "callback",
+        "followUpDueAt": "2026-11-07T09:00:00+05:30",
+        "lastContactAt": "2026-11-06T12:00:00+05:30"
+      }
+    },
+    {
+      "id": "no_date_approved",
+      "expectDue": false,
+      "expectPush": false,
+      "data": {
+        "statusValue": "approved",
+        "eventDate": null,
+        "createdAt": "2026-10-01T09:00:00+05:30"
+      }
     }
   ]
 }

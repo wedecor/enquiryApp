@@ -117,8 +117,8 @@ class _EventFunctionsSectionState extends ConsumerState<EventFunctionsSection> {
         SnackBar(
           content: Text(
             active && lastDay.isBefore(today)
-                ? 'Functions saved — every function is in the past: an approved booking '
-                      'is marked Completed, an open enquiry is flagged for follow-up.'
+                ? 'Functions saved. Every date has passed: an approved booking will be '
+                      'marked Completed, an open enquiry will be closed.'
                 : 'Functions saved',
           ),
         ),

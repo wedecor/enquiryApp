@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/logging/safe_log.dart';
@@ -22,8 +21,6 @@ class _CompanyConfigTabState extends ConsumerState<CompanyConfigTab> {
   final _formKey = GlobalKey<FormState>();
   final _companyNameController = TextEditingController();
   final _logoUrlController = TextEditingController();
-  final _currencyController = TextEditingController();
-  final _timezoneController = TextEditingController();
   final _vatPercentController = TextEditingController();
   final _googleReviewLinkController = TextEditingController();
   final _instagramHandleController = TextEditingController();
@@ -37,8 +34,6 @@ class _CompanyConfigTabState extends ConsumerState<CompanyConfigTab> {
   void dispose() {
     _companyNameController.dispose();
     _logoUrlController.dispose();
-    _currencyController.dispose();
-    _timezoneController.dispose();
     _vatPercentController.dispose();
     _googleReviewLinkController.dispose();
     _instagramHandleController.dispose();
@@ -72,8 +67,6 @@ class _CompanyConfigTabState extends ConsumerState<CompanyConfigTab> {
   void _initializeControllers(AppGeneralConfig config) {
     _companyNameController.text = config.companyName;
     _logoUrlController.text = config.logoUrl ?? '';
-    _currencyController.text = config.currency;
-    _timezoneController.text = config.timezone;
     _vatPercentController.text = config.vatPercent.toString();
     _googleReviewLinkController.text = config.googleReviewLink;
     _instagramHandleController.text = config.instagramHandle;
@@ -148,58 +141,10 @@ class _CompanyConfigTabState extends ConsumerState<CompanyConfigTab> {
             ),
             SettingsGroup(
               eyebrow: 'Billing',
-              title: 'Finance & Locale',
+              title: 'Tax',
               separated: false,
               padding: const EdgeInsets.all(AppTokens.space4),
               children: [
-                TextFormField(
-                  controller: _currencyController,
-                  decoration: const InputDecoration(
-                    labelText: 'Currency Code',
-                    hintText: 'INR, USD, EUR, etc.',
-                    prefixIcon: Icon(Icons.currency_exchange_rounded),
-                  ),
-                  validator: (value) {
-                    if (value == null || value.trim().length != 3) {
-                      return 'Currency code must be exactly 3 letters';
-                    }
-                    return null;
-                  },
-                  inputFormatters: [
-                    LengthLimitingTextInputFormatter(3),
-                    FilteringTextInputFormatter.allow(RegExp(r'[A-Z]')),
-                  ],
-                ),
-                gap,
-                DropdownButtonFormField<String>(
-                  key: ValueKey('timezone-${_timezoneController.text}'),
-                  initialValue: _timezoneController.text.isNotEmpty
-                      ? _timezoneController.text
-                      : 'Asia/Kolkata',
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Default Timezone',
-                    prefixIcon: Icon(Icons.schedule_rounded),
-                  ),
-                  items: const [
-                    DropdownMenuItem(value: 'Asia/Kolkata', child: Text('Asia/Kolkata (IST)')),
-                    DropdownMenuItem(value: 'UTC', child: Text('UTC')),
-                    DropdownMenuItem(
-                      value: 'America/New_York',
-                      child: Text('America/New_York (EST)'),
-                    ),
-                    DropdownMenuItem(value: 'Europe/London', child: Text('Europe/London (GMT)')),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) {
-                      _timezoneController.text = value;
-                      setState(() {
-                        _hasChanges = _hasFormChanges(config);
-                      });
-                    }
-                  },
-                ),
-                gap,
                 TextFormField(
                   controller: _vatPercentController,
                   decoration: const InputDecoration(
@@ -269,8 +214,6 @@ class _CompanyConfigTabState extends ConsumerState<CompanyConfigTab> {
   bool _hasFormChanges(AppGeneralConfig config) {
     return _companyNameController.text != config.companyName ||
         _logoUrlController.text != (config.logoUrl ?? '') ||
-        _currencyController.text != config.currency ||
-        _timezoneController.text != config.timezone ||
         _vatPercentController.text != config.vatPercent.toString() ||
         _googleReviewLinkController.text != config.googleReviewLink ||
         _instagramHandleController.text != config.instagramHandle ||
@@ -288,8 +231,6 @@ class _CompanyConfigTabState extends ConsumerState<CompanyConfigTab> {
       final newConfig = config.copyWith(
         companyName: _companyNameController.text.trim(),
         logoUrl: _logoUrlController.text.trim().isEmpty ? null : _logoUrlController.text.trim(),
-        currency: _currencyController.text.trim().toUpperCase(),
-        timezone: _timezoneController.text,
         vatPercent: double.parse(_vatPercentController.text),
         googleReviewLink: _googleReviewLinkController.text.trim(),
         instagramHandle: _instagramHandleController.text.trim(),

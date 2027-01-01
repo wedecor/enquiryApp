@@ -66,6 +66,12 @@ Future<ApprovalBookingDecision> ensureApprovalBooking(
           : (lookup?.labelForEventType(eventTypeValue) ??
                 DropdownLookup.titleCase(eventTypeValue)));
   final days = functionDaysOf(current);
+  if (days.isEmpty) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Set the event date before approving')));
+    return (proceed: false, sheetShown: false, fields: null);
+  }
   final subtitle = confirmBookingSubtitle(
     customerName: current['customerName'] as String?,
     eventType: eventTypeLabel,

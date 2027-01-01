@@ -46,5 +46,31 @@ void main() {
       expect(msg, contains('Just checking in on your *birthday* enquiry'));
       expect(msg, contains('happy to answer any questions'));
     });
+
+    test('a booked customer is never asked whether they are still interested', () {
+      final now = DateTime(2026, 1, 10, 11);
+      final far = EnquiryWhatsApp.message(
+        customerName: 'Priya',
+        firstContact: false,
+        eventTypeLabel: 'Wedding',
+        eventDate: DateTime(2026, 3, 1),
+        statusValue: 'approved',
+        now: now,
+      );
+      final near = EnquiryWhatsApp.message(
+        customerName: 'Priya',
+        firstContact: false,
+        eventTypeLabel: 'Wedding',
+        eventDate: DateTime(2026, 1, 12),
+        statusValue: 'approved',
+        now: now,
+      );
+      for (final msg in [far, near]) {
+        expect(msg, isNot(contains('checking in')));
+        expect(msg, isNot(contains('enquiry')));
+      }
+      expect(near, contains('12 Jan'));
+      expect(near, isNot(far));
+    });
   });
 }

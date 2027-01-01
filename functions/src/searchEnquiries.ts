@@ -4,6 +4,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import { enforceRateLimit, RATE_LIMITS } from "./rateLimit";
 import { requireActiveCaller } from "./auth";
 import { normalizePhone } from "./customers";
+import { NAME_SEARCH_MAX_CHARS, NAME_SEARCH_MIN_CHARS, nameWords } from "./enquiryDerived";
 import { canonicalStatus, statusLabel } from "./statusVocabulary";
 
 /**
@@ -61,7 +62,8 @@ function toDate(raw: unknown): Date | null {
  * Phone mode when the query has no letters and at least 3 digits (normalised with
  * `normalizePhone`; a typed +91 / 0091 / leading 0 is dropped so the prefix matches
  * the stored 10 digits, other country codes are kept like the stored foreign key).
- * Otherwise a lowercase prefix on `customerNameLower`.
+ * Otherwise a lowercase prefix on `customerNameLower`, plus later words of the name
+ * (`nameSearch`, see enquiryDerived.ts).
  */
 export function planSearch(rawQuery: unknown): SearchPlan {
   if (typeof rawQuery !== "string") return null;
@@ -115,6 +117,29 @@ export function toSearchRow(id: string, data: FirebaseFirestore.DocumentData): S
   };
 }
 
+/** True when [query] starts at any word of [name] ("sharma" in "Priya Sharma"). Pure. */
+export function matchesNameWords(name: unknown, query: string): boolean {
+  const wanted = nameWords(query).join(" ");
+  return wanted.length > 0 && ` ${nameWords(name).join(" ")}`.includes(` ${wanted}`);
+}
+
+/** Names where the query matches a word other than the first (`nameSearch`). */
+async function laterWordMatches(
+  db: FirebaseFirestore.Firestore,
+  caller: { uid: string; role: string },
+  query: string,
+  limit: number,
+): Promise<FirebaseFirestore.QueryDocumentSnapshot[]> {
+  const first = Array.from(nameWords(query)[0] ?? "")
+    .slice(0, NAME_SEARCH_MAX_CHARS)
+    .join("");
+  if (first.length < NAME_SEARCH_MIN_CHARS) return [];
+  let ref: FirebaseFirestore.Query = db.collection("enquiries");
+  if (caller.role !== "admin") ref = ref.where("assignedTo", "==", caller.uid);
+  const snap = await ref.where("nameSearch", "array-contains", first).limit(limit).get();
+  return snap.docs.filter((d) => matchesNameWords(d.get("customerName"), query));
+}
+
 /** Callable core, exported for tests. */
 export async function handleSearchEnquiries(
   db: FirebaseFirestore.Firestore,
@@ -144,8 +169,13 @@ export async function handleSearchEnquiries(
     .limit(limit * 2)
     .get();
 
-  const results = snap.docs
-    .filter((d) => !isHiddenFromSearch(d.data()))
+  const docs = [...snap.docs];
+  if (plan.mode === "name") {
+    docs.push(...(await laterWordMatches(db, caller, plan.prefix, limit * 2)));
+  }
+  const seen = new Set<string>();
+  const results = docs
+    .filter((d) => !isHiddenFromSearch(d.data()) && !seen.has(d.id) && seen.add(d.id))
     .slice(0, limit)
     .map((d) => toSearchRow(d.id, d.data()));
 

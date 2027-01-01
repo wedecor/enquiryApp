@@ -133,6 +133,7 @@ class QuotationsRepository {
     // contact logs cannot double-assign.
     await _db.runTransaction<void>((tx) async {
       final enquirySnap = await tx.get(enquiryRef);
+      if (!enquirySnap.exists) return;
       final enquiryData = enquirySnap.data() ?? const <String, dynamic>{};
       final rawStatus = enquiryData['statusValue'] as String?;
       final promote = EnquiryStatus.fromValue(rawStatus) == EnquiryStatus.newEnquiry
@@ -150,8 +151,18 @@ class QuotationsRepository {
               assigneeName: _assigneeNameFromUser(userSnap?.data()),
             )
           : const <String, Object>{};
-      if (promote.isEmpty && assign.isEmpty) return;
-      tx.update(enquiryRef, {...promote, ...assign});
+      // Sending a quote is a contact: without the stamp the customer would show up in
+      // Follow Up the same day.
+      tx.update(enquiryRef, {
+        ...ContactLogService.contactUpdateFields(enquiryData, type: ContactType.whatsapp),
+        ...promote,
+        ...assign,
+      });
+      tx.set(enquiryRef.collection('contacts').doc(), {
+        'type': ContactType.whatsapp.value,
+        'at': FieldValue.serverTimestamp(),
+        'by': actorUid,
+      });
       if (promote.isNotEmpty) {
         tx.set(
           _audit.newHistoryRef(enquiryId),

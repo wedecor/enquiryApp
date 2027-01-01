@@ -158,7 +158,7 @@ void main() {
     test('defaults when the doc is missing', () {
       final config = ReengagementConfig.fromMap(null);
       expect(config.enabled, isTrue);
-      expect(config.leadDays, 7);
+      expect(config.leadDays, 10);
       expect(
         config.templateFor(OccasionKind.birthday),
         ReengagementTemplates.defaults[OccasionKind.birthday],
@@ -172,7 +172,7 @@ void main() {
         'templates': {'birthday': 'Custom {name}', 'home': '  ', 'nope': 'x'},
       });
       expect(config.enabled, isFalse);
-      expect(config.leadDays, 7);
+      expect(config.leadDays, 10);
       expect(config.templateFor(OccasionKind.birthday), 'Custom {name}');
       expect(
         config.templateFor(OccasionKind.home),

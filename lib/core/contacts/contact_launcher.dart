@@ -207,11 +207,11 @@ class ContactLauncher {
     return log.record(enquiryId: enquiryId, type: type);
   }
 
-  /// Launch phone call with audit logging
+  /// Opens the dialler. Opening it does not prove anyone answered, so nothing is
+  /// logged as contact here: see `CustomerContactActions.call`, which asks.
   Future<ContactLaunchStatus> callNumberWithAudit(String rawPhone, {String? enquiryId}) async {
     final status = await callNumber(rawPhone);
     _logContactAction('call', status == ContactLaunchStatus.opened);
-    _recordContact(enquiryId, ContactType.call, status);
     return status;
   }
 

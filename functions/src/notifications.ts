@@ -158,7 +158,7 @@ export function planEnquiryNotifications(input: PlanInput): PlannedNotification[
       const actor = input.actor ?? null;
       const body =
         actor?.role === "staff"
-          ? `New enquiry by ${actor.name}`
+          ? `${customerName} (${eventType}), added by ${actor.name}`
           : `New enquiry from ${customerName} for ${eventType}`;
       for (const admin of otherAdmins) {
         add(admin.uid, "New Enquiry Created", body, "new_enquiry", {

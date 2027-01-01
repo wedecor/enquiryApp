@@ -169,17 +169,52 @@ class ReengagementRepository {
     };
   }
 
-  /// Marks `reminders/{id}` sent if it exists and is not sent yet. Returns true
-  /// when it was updated. A missing doc (or one the caller may not read — staff
-  /// reading an unassigned/missing reminder are denied by the rules) returns false.
-  Future<bool> markSentIfExists(String id, String uid) async {
+  /// How close the occasion must be for a wish sent from "All past customers" to count
+  /// as this year's wish when the daily job hasn't queued it yet.
+  static const int recordWishWithinDays = 30;
+
+  /// Records a wish sent from "All past customers" so the same customer isn't put on
+  /// the to-send list (and wished twice) for the same occasion.
+  ///
+  /// The reminder is marked sent when it exists. When it doesn't yet and the occasion is
+  /// near, it is created as already sent; the daily job never overwrites it. Returns
+  /// false when nothing was written (already sent, far away, or no access).
+  Future<bool> recordWishSent(PastCustomerRow row, String uid) async {
+    final doc = _reminders.doc(row.reminderDocId);
     try {
-      final snap = await _reminders.doc(id).get();
-      if (!snap.exists || snap.data()?['status'] == OccasionReminder.statusSent) return false;
-      await markSent(id, uid);
+      final snap = await doc.get();
+      if (snap.exists) {
+        if (snap.data()?['status'] == OccasionReminder.statusSent) return false;
+        await markSent(doc.id, uid);
+        return true;
+      }
+    } on FirebaseException catch (e) {
+      // Staff may not read a missing reminder (or one of a colleague): try to create it.
+      if (e.code != 'permission-denied' && e.code != 'not-found') rethrow;
+    }
+    if (row.daysUntil > recordWishWithinDays) return false;
+    final source = row.source;
+    try {
+      await doc.set({
+        'enquiryId': source.enquiryId,
+        'phoneNormalized': source.phoneNormalized,
+        'customerName': source.customerName,
+        'customerPhone': source.customerPhone,
+        'occasionKind': source.kind.value,
+        'occasionDate': Timestamp.fromDate(row.nextDate),
+        'nth': row.nth,
+        'person': source.person,
+        'eventTypeLabel': source.eventTypeLabel,
+        'assignedTo': source.assignedTo,
+        'pastCustomer': true,
+        'status': OccasionReminder.statusSent,
+        'createdAt': FieldValue.serverTimestamp(),
+        'sentAt': FieldValue.serverTimestamp(),
+        'sentBy': uid,
+      });
       return true;
     } on FirebaseException catch (e) {
-      if (e.code == 'permission-denied' || e.code == 'not-found') return false;
+      if (e.code == 'permission-denied') return false;
       rethrow;
     }
   }

@@ -16,7 +16,7 @@ class ReengagementConfig {
   static const String docId = 'reengagement';
 
   /// A week ahead: early enough to plan, close enough to read as a wish.
-  static const int defaultLeadDays = 7;
+  static const int defaultLeadDays = 10;
   static const int minLeadDays = 1;
   static const int maxLeadDays = 90;
 

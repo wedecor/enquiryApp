@@ -7,11 +7,9 @@ class DashboardEnquiryTabActions {
     required this.onCall,
     required this.onWhatsApp,
     required this.onReminderWhatsApp,
-    required this.onUpdateStatus,
     required this.onShare,
     required this.onAddNote,
     required this.onReviewRequest,
-    required this.onMarkNotInterested,
   });
 
   final void Function(String enquiryId) onView;
@@ -26,7 +24,6 @@ class DashboardEnquiryTabActions {
     DateTime? eventDate,
   )
   onReminderWhatsApp;
-  final Future<void> Function(Enquiry enquiry) onUpdateStatus;
   final Future<void> Function(Enquiry enquiry) onShare;
   final Future<void> Function(Enquiry enquiry) onAddNote;
   final Future<void> Function(
@@ -37,5 +34,4 @@ class DashboardEnquiryTabActions {
     String phoneNormalized,
   })
   onReviewRequest;
-  final Future<void> Function(String enquiryId, String userId) onMarkNotInterested;
 }

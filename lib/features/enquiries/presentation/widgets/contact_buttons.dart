@@ -10,6 +10,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../../settings/domain/app_config.dart';
 import '../../../settings/providers/settings_providers.dart';
+import '../customer_contact_actions.dart';
 import 'enquiry_round_action.dart';
 
 /// Contact action buttons for calling and messaging customers
@@ -48,7 +49,8 @@ class ContactButtons extends ConsumerWidget {
   /// Attach the brand/countdown card after opening chat (off in unit tests).
   final bool shareCard;
 
-  /// When New and there is no usable number, show "Mark as contacted".
+  /// Picks the WhatsApp wording. When New and there is no usable number, shows
+  /// "Mark as contacted".
   final String? statusValue;
 
   String? get _waPhone {
@@ -129,7 +131,7 @@ class ContactButtons extends ConsumerWidget {
             label: 'Call',
             color: AppColorScheme.phoneCall,
             enabled: enabled,
-            onTap: () => _handleCall(context, ref, contactLauncher, callPhone),
+            onTap: () => _handleCall(context, ref, callPhone),
             semanticLabel: 'Call $customerName',
             semanticHint: 'Opens phone dialer with customer number',
           ),
@@ -194,14 +196,15 @@ class ContactButtons extends ConsumerWidget {
   }
 
   /// Handle call button tap
-  Future<void> _handleCall(
-    BuildContext context,
-    WidgetRef ref,
-    ContactLauncher contactLauncher,
-    String phone,
-  ) async {
+  Future<void> _handleCall(BuildContext context, WidgetRef ref, String phone) async {
     try {
-      final status = await contactLauncher.callNumberWithAudit(phone, enquiryId: enquiryId);
+      final status = await CustomerContactActions.call(
+        context,
+        ref,
+        phone: phone,
+        customerName: customerName,
+        enquiryId: enquiryId,
+      );
 
       if (!context.mounted) return;
 
@@ -272,6 +275,7 @@ class ContactButtons extends ConsumerWidget {
         eventTypeLabel: eventType,
         eventDate: eventDate,
         firstContact: firstContact,
+        statusValue: statusValue,
         shareCard: shareCard,
         websiteUrl: config?.websiteUrl,
         instagramHandle: config?.instagramHandle,

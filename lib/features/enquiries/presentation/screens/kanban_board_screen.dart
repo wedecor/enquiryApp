@@ -18,6 +18,7 @@ import '../widgets/approved_date_clash_prompt.dart';
 import '../widgets/confirm_booking_sheet.dart';
 import '../widgets/list/kanban_lane.dart';
 import '../widgets/lost_reason_sheet.dart';
+import '../widgets/reopen_enquiry.dart';
 import 'enquiry_details_screen.dart';
 
 // ── Column definitions ────────────────────────────────────────────────────────
@@ -130,7 +131,6 @@ class _KanbanBoardScreenState extends ConsumerState<KanbanBoardScreen> {
               buckets: buckets,
               hoverColumn: _hoverColumn,
               dropdownLookup: dropdownLookup,
-              isAdmin: isAdmin,
               onDragOver: (status) {
                 if (_hoverColumn != status) setState(() => _hoverColumn = status);
               },
@@ -161,6 +161,14 @@ class _KanbanBoardScreenState extends ConsumerState<KanbanBoardScreen> {
                     return;
                   }
                 }
+                // Reopening after the event date needs the new date (see reopen_enquiry.dart).
+                final cardData = doc.data() as Map<String, dynamic>;
+                Map<String, Object?>? dateFields;
+                if (isReopening(currentStatus, newStatus) &&
+                    isEventOver(cardData, DateTime.now())) {
+                  dateFields = await promptReopenDate(context, cardData);
+                  if (dateFields == null || !context.mounted) return;
+                }
                 // Approving: Confirm booking for everyone (location; optional amounts),
                 // then the date check.
                 Map<String, Object?>? bookingFields;
@@ -178,7 +186,7 @@ class _KanbanBoardScreenState extends ConsumerState<KanbanBoardScreen> {
                 // Approving: warn when other approved bookings share the event date.
                 if (EnquiryStatus.isApproved(newStatus)) {
                   // Every function day of the booking (legacy: the event date).
-                  final functionDays = functionDaysOf(doc.data() as Map<String, dynamic>);
+                  final functionDays = functionDaysOf({...cardData, ...?dateFields});
                   if (functionDays.isNotEmpty) {
                     final proceed = await confirmApprovedDateClash(
                       context,
@@ -203,7 +211,9 @@ class _KanbanBoardScreenState extends ConsumerState<KanbanBoardScreen> {
                         nextStatus: newStatus,
                         userId: user.uid,
                         lostReason: lostPrompt.choice,
-                        extraFields: bookingFields,
+                        extraFields: dateFields == null
+                            ? bookingFields
+                            : {...dateFields, ...?bookingFields},
                       );
                 } catch (e) {
                   if (context.mounted) {
@@ -238,7 +248,6 @@ class _KanbanBoard extends StatelessWidget {
     required this.buckets,
     required this.hoverColumn,
     required this.dropdownLookup,
-    required this.isAdmin,
     required this.onDragOver,
     required this.onDragLeave,
     required this.onDrop,
@@ -249,7 +258,6 @@ class _KanbanBoard extends StatelessWidget {
   final Map<String, List<QueryDocumentSnapshot>> buckets;
   final String? hoverColumn;
   final DropdownLookup? dropdownLookup;
-  final bool isAdmin;
   final void Function(String status) onDragOver;
   final VoidCallback onDragLeave;
   final void Function(String enquiryId, String newStatus) onDrop;
@@ -280,7 +288,6 @@ class _KanbanBoard extends StatelessWidget {
           onDrop: (id) => onDrop(id, col.status),
           onTap: onTap,
           width: _kColumnWidth,
-          isAdmin: isAdmin,
         );
       },
     );

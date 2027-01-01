@@ -4,18 +4,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/status_vocabulary.dart';
 import '../../../../core/contacts/contact_launcher.dart';
-import '../../../../core/contacts/enquiry_whatsapp.dart';
 import '../../../../core/contacts/whatsapp_contacts.dart';
-import '../../../../core/providers/role_provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../services/dropdown_lookup.dart';
 import '../../../../ui/components/enquiry_list_row.dart';
 import '../../../../ui/components/enquiry_row_actions_sheet.dart';
-import '../../../settings/providers/settings_providers.dart';
-import '../../domain/booking_amounts.dart';
 import '../../domain/enquiry_location.dart';
 import '../../domain/event_functions.dart';
+import '../customer_contact_actions.dart';
 import '../screens/enquiry_details_screen.dart';
+import 'enquiry_status_rows.dart';
 
 /// Maps Firestore enquiry data to the shared [EnquiryListRow].
 class EnquiryListItem extends ConsumerWidget {
@@ -79,25 +77,21 @@ class EnquiryListItem extends ConsumerWidget {
       phone: phone,
       whatsapp: whatsapp,
       enquiryId: enquiryId,
-      onCall: (p) async {
-        final launcher = ref.read(contactLauncherProvider);
-        await launcher.callNumberWithAudit(p, enquiryId: enquiryId);
-      },
-      onWhatsApp: (p) async {
-        final config = ref.read(appGeneralConfigProvider).valueOrNull;
-        await EnquiryWhatsApp.open(
-          launcher: ref.read(contactLauncherProvider),
-          phone: p,
-          customerName: customerName,
-          context: context,
-          enquiryId: enquiryId,
-          eventTypeLabel: eventTypeLabel,
-          eventDate: eventDate,
-          firstContact: EnquiryWhatsApp.isFirstContactFrom(data),
-          websiteUrl: config?.websiteUrl,
-          instagramHandle: config?.instagramHandle,
-        );
-      },
+      onCall: (p) => CustomerContactActions.call(
+        context,
+        ref,
+        phone: p,
+        customerName: customerName,
+        enquiryId: enquiryId,
+      ),
+      onWhatsApp: (p) => CustomerContactActions.whatsApp(
+        context,
+        ref,
+        phone: p,
+        customerName: customerName,
+        enquiryId: enquiryId,
+        fallback: data,
+      ),
       onSaveContact: (p) async {
         final result = await WhatsAppContacts.saveCustomerFromButton(
           context: context,
@@ -117,7 +111,6 @@ class EnquiryListItem extends ConsumerWidget {
           ),
         );
       },
-      onView: openDetails,
     );
 
     return EnquiryListRow(
@@ -139,16 +132,19 @@ class EnquiryListItem extends ConsumerWidget {
             statusIsApproved: EnquiryStatus.isApproved(statusValue),
             data: data,
           ),
-      // Admins only (money is admin data).
-      amountPending: !compact && ref.watch(isAdminProvider) && isApprovedAmountPending(data),
       onTap: onEdit ?? openDetails,
-      onLongPress: sheetActions.isEmpty
-          ? null
-          : () => showEnquiryRowActionsSheet(
-              context,
-              customerName: customerName,
-              actions: sheetActions,
-            ),
+      onLongPress: () => showEnquiryRowActionsSheet(
+        context,
+        customerName: customerName,
+        subtitle: enquirySheetSubtitle(
+          eventTypeLabel: functionsLine ?? eventTypeLabel,
+          dateLabel: functionsLine != null ? null : _formatDateLabel(eventDate),
+          location: functionsLine != null ? null : location,
+        ),
+        actions: sheetActions,
+        statusBuilder: (close) =>
+            EnquiryStatusRows(enquiryId: enquiryId, enquiryData: data, onChanged: close),
+      ),
     );
   }
 

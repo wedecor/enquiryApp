@@ -48,26 +48,9 @@ class NotificationConfigTab extends ConsumerWidget {
           ),
         ),
         SettingsGroup(
-          eyebrow: 'Email',
-          title: 'Email Configuration',
+          eyebrow: 'Automatic',
+          title: 'Reminders and email',
           children: [
-            SettingsSwitchTile(
-              icon: Icons.forward_to_inbox_rounded,
-              title: 'Email Invites',
-              subtitle: config.emailInvitesEnabled ? 'Enabled' : 'Disabled',
-              value: config.emailInvitesEnabled,
-              onChanged: (value) async {
-                try {
-                  final updateConfig = ref.read(updateAppNotificationConfigProvider);
-                  await updateConfig(config.copyWith(emailInvitesEnabled: value));
-                } catch (e) {
-                  safeLog('notification_config_update_error', {
-                    'field': 'emailInvitesEnabled',
-                    'error': e.toString(),
-                  });
-                }
-              },
-            ),
             SettingsTile(
               icon: Icons.reply_rounded,
               title: 'Reply-To Email',

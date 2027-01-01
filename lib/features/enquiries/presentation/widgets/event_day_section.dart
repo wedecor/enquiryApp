@@ -44,9 +44,14 @@ class _EventDaySectionState extends ConsumerState<EventDaySection> {
   late final TextEditingController _venuePhone;
   late final TextEditingController _access;
   late final TextEditingController _crewFree;
-  late TimeOfDay? _setup;
-  late TimeOfDay? _ready;
+  TimeOfDay? _setup;
+  TimeOfDay? _ready;
   bool _saving = false;
+
+  /// Multi-function booking: the function whose times and venue are shown, and the
+  /// (unsaved) details of every function.
+  String? _functionId;
+  Map<String, EventDayFunctionDetails> _byFunction = const {};
 
   bool get _isBooking {
     final s = EnquiryStatus.fromValue(widget.enquiryData['statusValue'] as String?);
@@ -58,14 +63,60 @@ class _EventDaySectionState extends ConsumerState<EventDaySection> {
     super.initState();
     final sheet = EventDaySheet.fromEnquiry(widget.enquiryData);
     _vehicle = TextEditingController(text: sheet.vehicle ?? '');
-    _venueName = TextEditingController(text: sheet.venueContactName ?? '');
-    _venuePhone = TextEditingController(text: sheet.venueContactPhone ?? '');
-    _access = TextEditingController(text: sheet.accessNotes ?? '');
+    _venueName = TextEditingController();
+    _venuePhone = TextEditingController();
+    _access = TextEditingController();
     _crewFree = TextEditingController(
       text: sheet.crew.where((c) => c.uid == null || c.uid!.isEmpty).map((c) => c.name).join(', '),
     );
-    _setup = _parseTime(sheet.times.setupStart);
-    _ready = _parseTime(sheet.times.readyBy);
+    final functions = functionsOf(widget.enquiryData);
+    if (functions.length > 1) {
+      _byFunction = {for (final f in functions) f.id: sheet.detailsFor(f.id)};
+      _functionId = nextFunctionOf(functions, DateTime.now())?.id;
+    }
+    _show(
+      _byFunction[_functionId] ?? sheet.detailsFor(functions.isEmpty ? null : functions.first.id),
+    );
+  }
+
+  void _show(EventDayFunctionDetails details) {
+    _venueName.text = details.venueContactName ?? '';
+    _venuePhone.text = details.venueContactPhone ?? '';
+    _access.text = details.accessNotes ?? '';
+    _setup = _parseTime(details.times.setupStart);
+    _ready = _parseTime(details.times.readyBy);
+  }
+
+  EventDayFunctionDetails _draftDetails() => EventDayFunctionDetails(
+    times: EventDayTimes(setupStart: _formatTime(_setup), readyBy: _formatTime(_ready)),
+    venueContactName: _venueName.text.trim(),
+    venueContactPhone: normalizeEventDayPhone(_venuePhone.text) ?? _venuePhone.text.trim(),
+    accessNotes: _access.text.trim(),
+  );
+
+  void _selectFunction(String? id) {
+    if (id == null || id == _functionId) return;
+    setState(() {
+      _byFunction = {..._byFunction, ?_functionId: _draftDetails()};
+      _functionId = id;
+      _show(_byFunction[id] ?? const EventDayFunctionDetails());
+    });
+  }
+
+  @override
+  void didUpdateWidget(EventDaySection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final functions = functionsOf(widget.enquiryData);
+    final ids = functions.length > 1 ? [for (final f in functions) f.id] : const <String>[];
+    if (ids.length == _byFunction.length && ids.every(_byFunction.containsKey)) return;
+    // Functions were added or removed elsewhere on this screen.
+    final sheet = EventDaySheet.fromEnquiry(widget.enquiryData);
+    final drafts = {..._byFunction, ?_functionId: _draftDetails()};
+    _byFunction = {for (final id in ids) id: drafts[id] ?? sheet.detailsFor(id)};
+    if (ids.isEmpty || !ids.contains(_functionId)) {
+      _functionId = ids.isEmpty ? null : nextFunctionOf(functions, DateTime.now())?.id;
+      if (_functionId != null) _show(_byFunction[_functionId]!);
+    }
   }
 
   @override
@@ -117,13 +168,22 @@ class _EventDaySectionState extends ConsumerState<EventDaySection> {
         .map((n) => EventDayCrewMember(name: n))
         .take(EventDaySheet.maxCrew)
         .toList();
+    final details = _draftDetails();
+    final functionId = _functionId;
+    if (functionId != null) {
+      return EventDaySheet(
+        byFunction: {..._byFunction, functionId: details},
+        crew: free,
+        vehicle: _vehicle.text.trim(),
+      );
+    }
     return EventDaySheet(
-      times: EventDayTimes(setupStart: _formatTime(_setup), readyBy: _formatTime(_ready)),
+      times: details.times,
       crew: free,
       vehicle: _vehicle.text.trim(),
-      venueContactName: _venueName.text.trim(),
-      venueContactPhone: normalizeEventDayPhone(_venuePhone.text) ?? _venuePhone.text.trim(),
-      accessNotes: _access.text.trim(),
+      venueContactName: details.venueContactName,
+      venueContactPhone: details.venueContactPhone,
+      accessNotes: details.accessNotes,
     );
   }
 
@@ -137,6 +197,12 @@ class _EventDaySectionState extends ConsumerState<EventDaySection> {
       });
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Event day saved')));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Could not save the event day')));
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -146,28 +212,33 @@ class _EventDaySectionState extends ConsumerState<EventDaySection> {
     final sheet = _draftSheet();
     final items = ref.read(checklistItemsProvider(widget.enquiryId)).valueOrNull ?? const [];
     final functions = functionsOf(widget.enquiryData);
-    final next = functions.length > 1 ? nextFunctionOf(functions, DateTime.now()) : null;
+    // A multi-function booking shares the function picked above, with its own date,
+    // type and venue: the top-level fields describe the main function only.
+    final function = functions.where((f) => f.id == _functionId).firstOrNull;
     DateTime? date;
-    final raw = next?.day ?? widget.enquiryData['eventDate'];
+    final raw = function?.day ?? widget.enquiryData['eventDate'];
     if (raw is DateTime) date = raw;
     if (raw is Timestamp) date = raw.toDate();
     final dateLabel = date == null ? '—' : DateFormat('d MMM yyyy').format(date);
-    final place = EnquiryPlace.fromData(widget.enquiryData);
-    final loc =
-        (widget.enquiryData['eventLocation'] as String?) ??
-        (widget.enquiryData['location'] as String?) ??
-        place?.area;
+    final ownVenue = function != null && functions.any((f) => (f.place ?? '').trim().isNotEmpty);
+    final place = ownVenue ? null : EnquiryPlace.fromData(widget.enquiryData);
+    final loc = ownVenue
+        ? (function.hasLocation ? function.location : function.locationArea)
+        : (widget.enquiryData['eventLocation'] as String?) ??
+              (widget.enquiryData['location'] as String?) ??
+              place?.area;
     final maps = mapsSearchUri(
       eventLocation: loc,
-      address: place?.address,
-      placeId: place?.placeId,
+      address: ownVenue ? function.locationAddress : place?.address,
+      placeId: ownVenue ? function.locationPlaceId : place?.placeId,
     );
     final text = buildEventDayShareText(
-      eventTypeLabel: widget.labels.eventTypeLabel,
+      eventTypeLabel: function?.label ?? widget.labels.eventTypeLabel,
       customerName: (widget.enquiryData['customerName'] as String?)?.trim() ?? 'Customer',
       dateLabel: dateLabel,
-      times: sheet.times,
-      locationLabel: loc,
+      times: sheet.timesFor(_functionId),
+      venue: sheet.detailsFor(_functionId),
+      locationLabel: (loc ?? '').trim().isEmpty ? 'Venue not added yet' : loc,
       mapsUrl: maps?.toString(),
       sheet: sheet,
       checklist: items.map((i) => (name: i.name, qty: i.qty)).toList(),
@@ -229,6 +300,7 @@ class _EventDaySectionState extends ConsumerState<EventDaySection> {
   Widget build(BuildContext context) {
     if (!_isBooking) return const SizedBox.shrink();
     final t = Theme.of(context).textTheme;
+    final functions = functionsOf(widget.enquiryData);
     return EnquiryDetailSection(
       eyebrow: 'Ops',
       title: 'Event day',
@@ -238,6 +310,24 @@ class _EventDaySectionState extends ConsumerState<EventDaySection> {
         onPressed: _share,
       ),
       children: [
+        if (functions.length > 1 && _functionId != null)
+          DropdownButtonFormField<String>(
+            key: ValueKey('eventDayFunction-$_functionId'),
+            initialValue: _functionId,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Function',
+              helperText: 'Times and venue are kept for each function',
+            ),
+            items: [
+              for (final f in functions)
+                DropdownMenuItem(
+                  value: f.id,
+                  child: Text('${f.label} · ${DateFormat('EEE, d MMM').format(f.day)}'),
+                ),
+            ],
+            onChanged: _selectFunction,
+          ),
         Row(
           children: [
             Expanded(
@@ -261,7 +351,11 @@ class _EventDaySectionState extends ConsumerState<EventDaySection> {
         TextField(
           controller: _crewFree,
           enabled: widget.canEdit,
-          decoration: const InputDecoration(labelText: 'Crew (comma-separated helpers)'),
+          decoration: InputDecoration(
+            labelText: functions.length > 1
+                ? 'Crew, all functions (comma-separated)'
+                : 'Crew (comma-separated helpers)',
+          ),
         ),
         TextField(
           controller: _vehicle,

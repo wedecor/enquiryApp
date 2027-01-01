@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/auth/role_guards.dart' show logAdminAction;
 import '../../../../core/constants/status_vocabulary.dart';
-import '../../../../core/contacts/contact_launcher.dart';
 import '../../../../core/contacts/enquiry_whatsapp.dart';
 import '../../../../core/providers/role_provider.dart';
 import '../../../../core/services/enquiry_financials.dart';
@@ -16,14 +15,13 @@ import '../../../../services/dropdown_lookup.dart';
 import '../../../../shared/models/user_model.dart';
 import '../../../../shared/widgets/confirmation_dialog.dart';
 import '../../../../ui/primitives/primitives.dart';
-import '../../../settings/providers/settings_providers.dart';
 import '../../data/customer_lookup_service.dart';
 import '../../data/enquiry_financials_provider.dart';
 import '../../data/enquiry_merge_service.dart';
-import '../../domain/booking_amounts.dart';
 import '../../domain/enquiry_location.dart';
 import '../../domain/enquiry_prefill.dart';
 import '../../domain/event_functions.dart';
+import '../customer_contact_actions.dart';
 import '../widgets/enquiry_access_denied.dart';
 import '../widgets/enquiry_detail_footer.dart';
 import '../widgets/enquiry_details_body.dart';
@@ -244,7 +242,6 @@ class _EnquiryDetailsScreenState extends ConsumerState<EnquiryDetailsScreen> {
                 statusIsApproved: EnquiryStatus.isApproved(labels.statusValue),
                 data: enquiryData,
               ),
-              amountPending: isAdmin && isApprovedAmountPending(enquiryData),
             ),
             EnquiryDetailsBody(
               enquiryId: widget.enquiryId,
@@ -280,30 +277,23 @@ class _EnquiryDetailsScreenState extends ConsumerState<EnquiryDetailsScreen> {
               customerName: (enquiryData['customerName'] as String?) ?? 'Customer',
               onCall: (customerPhone == null || customerPhone.trim().isEmpty)
                   ? null
-                  : () async {
-                      final launcher = ref.read(contactLauncherProvider);
-                      await launcher.callNumberWithAudit(
-                        customerPhone,
-                        enquiryId: widget.enquiryId,
-                      );
-                    },
+                  : () => CustomerContactActions.call(
+                      context,
+                      ref,
+                      phone: customerPhone,
+                      customerName: (enquiryData['customerName'] as String?) ?? 'Customer',
+                      enquiryId: widget.enquiryId,
+                    ),
               onWhatsApp: (whatsappNumber == null || whatsappNumber.trim().isEmpty)
                   ? null
-                  : () async {
-                      final config = ref.read(appGeneralConfigProvider).valueOrNull;
-                      await EnquiryWhatsApp.open(
-                        launcher: ref.read(contactLauncherProvider),
-                        phone: whatsappNumber,
-                        customerName: (enquiryData['customerName'] as String?) ?? 'Customer',
-                        context: context,
-                        enquiryId: widget.enquiryId,
-                        eventTypeLabel: labels.eventTypeLabel,
-                        eventDate: eventDate,
-                        firstContact: EnquiryWhatsApp.isFirstContactFrom(enquiryData),
-                        websiteUrl: config?.websiteUrl,
-                        instagramHandle: config?.instagramHandle,
-                      );
-                    },
+                  : () => CustomerContactActions.whatsApp(
+                      context,
+                      ref,
+                      phone: whatsappNumber,
+                      customerName: (enquiryData['customerName'] as String?) ?? 'Customer',
+                      enquiryId: widget.enquiryId,
+                      fallback: enquiryData,
+                    ),
               onEdit: canEditThis && permissions.canOpenEditForm ? _openEdit : null,
             ),
           ),
@@ -503,8 +493,7 @@ class _EnquiryDetailsScreenState extends ConsumerState<EnquiryDetailsScreen> {
     final confirmed = await ConfirmationDialog.show(
       context: context,
       title: 'Delete Enquiry',
-      message:
-          'Are you sure you want to delete this enquiry?\n\nThis action cannot be undone and all enquiry data will be permanently removed.',
+      message: 'Delete this enquiry? You can restore it later from Settings → Admin → Data.',
       confirmText: 'Delete',
       cancelText: 'Cancel',
       isDestructive: true,

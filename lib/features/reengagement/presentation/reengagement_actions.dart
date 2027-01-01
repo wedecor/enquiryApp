@@ -161,7 +161,7 @@ class ReengagementActions {
     final uid = ref.read(currentUserUidProvider);
     if (uid == null || row.source.phoneNormalized.isEmpty) return;
     try {
-      await ref.read(reengagementRepositoryProvider).markSentIfExists(row.reminderDocId, uid);
+      await ref.read(reengagementRepositoryProvider).recordWishSent(row, uid);
     } catch (e) {
       Log.w('Past-customer reminder markSent failed', data: {'error': e.toString()});
     }

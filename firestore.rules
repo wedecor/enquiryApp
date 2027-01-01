@@ -207,7 +207,7 @@ service cloud.firestore {
         && !diff.changedKeys().hasAny(checklistServerOnlyFields());
     }
 
-    // Fields a staff member may set when creating a self-assigned New enquiry
+    // Fields a staff member may set when creating a self-assigned New / In Talks enquiry
     // (admin create form minus money / quote / assignee of others).
     function staffCreateFields() {
       return [
@@ -225,16 +225,44 @@ service cloud.firestore {
         'createdBy', 'createdAt', 'updatedAt', 'updatedBy',
         'customerNameLower', 'phoneNormalized', 'textIndex',
         'occasionPerson', 'occasionReminders',
-        // Optional "Already spoke to the customer" stamp (status stays New).
-        'firstContactAt', 'lastContactAt', 'contactCount', 'firstContactEstimated'
+        // Entered as In Talks: the contact and stage stamps.
+        'firstContactAt', 'lastContactAt', 'contactCount', 'firstContactEstimated',
+        'inTalksAt', 'statusUpdatedAt', 'statusUpdatedBy',
+        // Optional "Call back on" date.
+        'followUpDueAt', 'followUpSeq', 'followUpReason', 'followUpScheduledBy'
       ];
+    }
+
+    // "Call back on" set while creating: a future date, by the caller (the same limits as
+    // isFollowUpReschedule).
+    function isValidCreateCallback() {
+      let d = request.resource.data;
+      return !d.keys().hasAny(['followUpDueAt', 'followUpSeq', 'followUpReason', 'followUpScheduledBy'])
+        || (d.followUpDueAt is timestamp
+          && d.followUpDueAt > request.time
+          && d.followUpDueAt < request.time + duration.value(400, 'd')
+          && d.followUpSeq == 1
+          && d.followUpReason == 'callback'
+          && d.followUpScheduledBy == request.auth.uid);
+    }
+
+    // In Talks may carry its stamps, by the caller at request time; New carries none.
+    function isValidCreateStage() {
+      let d = request.resource.data;
+      let stage = ['inTalksAt', 'statusUpdatedAt', 'statusUpdatedBy'];
+      return (d.statusValue == 'new' && !d.keys().hasAny(stage))
+        || (d.statusValue == 'in_talks'
+          && d.get('inTalksAt', null) == request.time
+          && d.get('statusUpdatedAt', null) == request.time
+          && d.get('statusUpdatedBy', '') == request.auth.uid);
     }
 
     function isValidStaffCreate() {
       let d = request.resource.data;
       return d.assignedTo == request.auth.uid
         && d.createdBy == request.auth.uid
-        && d.statusValue == 'new'
+        && isValidCreateStage()
+        && isValidCreateCallback()
         && d.createdAt == request.time
         && d.updatedAt == request.time
         && !d.keys().hasAny(enquiryMoneyFields())
@@ -475,7 +503,7 @@ service cloud.firestore {
       allow read: if isAdmin()
         || (isStaff() && resource.data.assignedTo == request.auth.uid);
       
-      // Create: admins (no parent money); staff only self-assigned New (no money).
+      // Create: admins (no parent money); staff only self-assigned New / In Talks (no money).
       allow create: if isValidImagePaths(id) && (
         (isAdmin() && !request.resource.data.keys().hasAny(enquiryMoneyFields()))
         || (isStaff() && isValidStaffCreate())
@@ -650,7 +678,7 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['type', 'at', 'by'])
           && request.resource.data.by == request.auth.uid
           && request.resource.data.at == request.time
-          && request.resource.data.type in ['call', 'whatsapp', 'reminder', 'review_request', 'reengagement', 'manual'];
+          && request.resource.data.type in ['call', 'whatsapp', 'reminder', 'review_request', 'reengagement', 'manual', 'no_answer'];
         allow update, delete: if false;
       }
 
@@ -817,8 +845,9 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // Yearly re-engagement reminders at reminders/{phone}_{kind}_{year} — created and
-    // deleted only by the scheduleReengagements function (Admin SDK). Admins see all;
+    // Yearly re-engagement reminders at reminders/{phone}_{kind}_{year} — created by the
+    // scheduleReengagements function (Admin SDK); a client may only create one that it
+    // has just sent (isValidSentReminderCreate). Admins see all;
     // staff see the ones assigned to them (assignedTo is null when the original handler
     // is inactive → admins only). Client updates: status + sent/skip bookkeeping only.
     function canActOnReminder() {
@@ -826,9 +855,37 @@ service cloud.firestore {
         || (isActiveUser() && resource.data.assignedTo == request.auth.uid);
     }
 
+    // A wish sent from "All past customers" before the daily job queued it: stored as
+    // already sent, so the customer isn't wished twice for the same occasion. Ties the
+    // doc to the caller's own enquiry (admins: any) and to that customer's phone.
+    function isValidSentReminderCreate(reminderId) {
+      let d = request.resource.data;
+      let enquiry = get(/databases/$(database)/documents/enquiries/$(d.enquiryId)).data;
+      return d.keys().hasOnly(['enquiryId', 'phoneNormalized', 'customerName', 'customerPhone',
+          'occasionKind', 'occasionDate', 'nth', 'person', 'eventTypeLabel', 'assignedTo',
+          'pastCustomer', 'status', 'createdAt', 'sentAt', 'sentBy'])
+        && d.status == 'sent'
+        && d.sentBy == request.auth.uid
+        && d.sentAt == request.time
+        && d.createdAt == request.time
+        && d.phoneNormalized is string
+        && d.phoneNormalized.matches('[0-9]{7,15}')
+        && d.occasionKind is string
+        && d.occasionKind.matches('[a-z_]{1,40}')
+        && reminderId.matches(d.phoneNormalized + '_' + d.occasionKind + '_[0-9]{4}')
+        && d.occasionDate is timestamp
+        && d.occasionDate > request.time - duration.value(2, 'd')
+        && d.occasionDate < request.time + duration.value(40, 'd')
+        && d.customerName is string && d.customerName.size() <= 200
+        && enquiry.get('phoneNormalized', '') == d.phoneNormalized
+        && enquiry.get('assignedTo', null) == d.assignedTo
+        && (isAdmin() || enquiry.get('assignedTo', null) == request.auth.uid);
+    }
+
     match /reminders/{reminderId} {
       allow read: if canActOnReminder();
-      allow create, delete: if false;
+      allow create: if isActiveUser() && isValidSentReminderCreate(reminderId);
+      allow delete: if false;
       allow update: if canActOnReminder()
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['status', 'sentAt', 'sentBy', 'skippedReason'])

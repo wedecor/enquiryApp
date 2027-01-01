@@ -263,7 +263,7 @@ class FirestoreService {
     required String customerEmail,
     required String customerPhone,
     required String eventType,
-    required DateTime eventDate,
+    required DateTime? eventDate,
     required String eventLocation,
     required int guestCount,
     required String budgetRange,
@@ -292,10 +292,12 @@ class FirestoreService {
     String? enquiryId,
     Map<String, dynamic>? extraFinancialFields,
 
-    /// When true, stamps first/last contact and writes a `contacts` entry (type call).
-    /// Status stays New — does not promote. Used for "Already spoke to the customer".
-    bool alreadySpokeToCustomer = false,
+    /// When the customer asked to be called back (reason `callback`, like
+    /// `FollowUpService.reschedule`).
+    DateTime? callBackAt,
   }) async {
+    // Entered as In Talks = already spoken to: stamps the contact and the stage.
+    final spoken = EnquiryStatus.fromValue(statusValue) == EnquiryStatus.inTalks;
     final placeId = locationPlaceId?.trim() ?? '';
     // Multi-function booking (or one function with a time / notes): write the
     // functions and their synced top-level fields over the single-event ones.
@@ -366,7 +368,16 @@ class FirestoreService {
       ),
       ...functionFields,
       if (extraFinancialFields != null) ...extraFinancialFields,
-      if (alreadySpokeToCustomer) ...{
+      if (callBackAt != null) ...{
+        'followUpDueAt': Timestamp.fromDate(callBackAt),
+        'followUpSeq': 1,
+        'followUpReason': 'callback',
+        'followUpScheduledBy': createdBy,
+      },
+      if (spoken) ...{
+        'inTalksAt': FieldValue.serverTimestamp(),
+        'statusUpdatedAt': FieldValue.serverTimestamp(),
+        'statusUpdatedBy': createdBy,
         'firstContactAt': FieldValue.serverTimestamp(),
         'lastContactAt': FieldValue.serverTimestamp(),
         'contactCount': 1,
@@ -377,7 +388,7 @@ class FirestoreService {
     return _createWithFinancials(
       enquiryData,
       enquiryId: enquiryId,
-      initialContactByUid: alreadySpokeToCustomer ? createdBy : null,
+      initialContactByUid: spoken ? createdBy : null,
     );
   }
 
@@ -388,7 +399,7 @@ class FirestoreService {
   /// one batch. See [EnquiryFinancials].
   ///
   /// When [initialContactByUid] is set, also appends a `contacts/{id}` entry
-  /// `{type: call, at, by}` matching [ContactLogService] (status stays New).
+  /// `{type: call, at, by}` matching [ContactLogService].
   Future<String> _createWithFinancials(
     Map<String, dynamic> data, {
     String? enquiryId,

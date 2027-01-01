@@ -17,14 +17,22 @@ enum ContactType {
   /// Yearly re-engagement wish ("same time next year").
   reengagement('reengagement'),
 
-  /// Staff marked contact without dialing (e.g. website lead with no phone).
-  manual('manual');
+  /// Staff marked contact without dialing (spoke on another phone, met in person,
+  /// website lead with no phone).
+  manual('manual'),
+
+  /// Called but nobody answered. Kept in the log; does NOT count as contact.
+  noAnswer('no_answer');
 
   const ContactType(this.value);
 
   /// Value stored in `enquiries/{id}/contacts/{cid}.type`.
   final String value;
 }
+
+/// Note on the callback set after an unanswered call. Speaking to the customer
+/// clears a callback that carries it.
+const String kNoAnswerCallbackNote = 'No answer last time';
 
 /// Provider for [ContactLogService].
 final contactLogServiceProvider = Provider<ContactLogService>((ref) {
@@ -47,8 +55,9 @@ final lastReviewRequestAtProvider = StreamProvider.autoDispose.family<DateTime?,
   });
 });
 
-/// Persists every successful call / WhatsApp launched from the app so analytics
-/// can measure speed-to-lead and follow-up discipline.
+/// Persists every answered call, WhatsApp and manual contact so analytics can
+/// measure speed-to-lead and follow-up discipline. Unanswered calls are logged
+/// without touching the contact stamps.
 ///
 /// Writes in one transaction:
 /// * `enquiries/{id}/contacts/{auto}` → `{type, at, by}`
@@ -88,7 +97,12 @@ class ContactLogService {
         final assign = shouldAssign
             ? autoAssignFields(uid: uid, assigneeName: _nameFromUserDoc(userSnap?.data()))
             : const <String, Object>{};
-        tx.update(enquiryRef, {...contactUpdateFields(data, type: type), ...promote, ...assign});
+        tx.update(enquiryRef, {
+          ...contactUpdateFields(data, type: type),
+          ...clearNoAnswerCallbackFields(data, type: type, uid: uid),
+          ...promote,
+          ...assign,
+        });
         if (promote.isNotEmpty) {
           tx.set(enquiryRef.collection('history').doc(), {
             'field_changed': 'statusValue',
@@ -151,6 +165,7 @@ class ContactLogService {
       'statusLabel': EnquiryStatus.inTalks.label,
       'statusUpdatedAt': FieldValue.serverTimestamp(),
       'statusUpdatedBy': uid,
+      'updatedAt': FieldValue.serverTimestamp(),
       if (enquiryData['inTalksAt'] == null) 'inTalksAt': FieldValue.serverTimestamp(),
       'eventStatus': FieldValue.delete(),
       'status': FieldValue.delete(),
@@ -172,7 +187,7 @@ class ContactLogService {
     required ContactType? type,
     required String uid,
   }) {
-    if (!isAssigningContactType(type)) return const {};
+    if (type == ContactType.noAnswer || !isAssigningContactType(type)) return const {};
     final status = EnquiryStatus.fromValue(enquiryData['statusValue'] as String?);
     if (status != EnquiryStatus.newEnquiry) return const {};
     return newToInTalksFields(enquiryData, uid);
@@ -194,12 +209,33 @@ class ContactLogService {
         status == EnquiryStatus.approved;
   }
 
-  /// Call / WhatsApp / Follow Up reminder / manual mark — not wishes or review requests.
+  /// Call (answered or not) / WhatsApp / Follow Up reminder / manual mark — not
+  /// wishes or review requests.
   static bool isAssigningContactType(ContactType? type) {
     return type == ContactType.call ||
         type == ContactType.whatsapp ||
         type == ContactType.reminder ||
-        type == ContactType.manual;
+        type == ContactType.manual ||
+        type == ContactType.noAnswer;
+  }
+
+  /// Speaking to the customer closes the callback that an unanswered call had set.
+  static Map<String, Object?> clearNoAnswerCallbackFields(
+    Map<String, dynamic> enquiryData, {
+    required ContactType? type,
+    required String uid,
+  }) {
+    if (type != ContactType.call && type != ContactType.manual) return const {};
+    if (enquiryData['followUpDueAt'] == null) return const {};
+    if (enquiryData['followUpNote'] != kNoAnswerCallbackNote) return const {};
+    return {
+      'followUpDueAt': null,
+      'followUpNote': null,
+      'followUpSeq': FieldValue.increment(1),
+      'followUpNotifiedStage': null,
+      'followUpLastCompletedAt': FieldValue.serverTimestamp(),
+      'followUpLastCompletedBy': uid,
+    };
   }
 
   /// Unassigned + open + assigning contact type → claim for the actor. Never overwrites.
@@ -233,10 +269,13 @@ class ContactLogService {
     Map<String, dynamic> enquiryData, {
     ContactType? type,
   }) {
+    // Analytics reads only rows whose `updatedAt` moved.
+    if (type == ContactType.noAnswer) return {'updatedAt': FieldValue.serverTimestamp()};
     final alreadyContacted = enquiryData['firstContactAt'] != null;
     final isReview = type == ContactType.reviewRequest;
     final firstAsk = isReview && enquiryData['reviewAskedAt'] == null;
     return {
+      'updatedAt': FieldValue.serverTimestamp(),
       'lastContactAt': FieldValue.serverTimestamp(),
       'contactCount': FieldValue.increment(1),
       if (!alreadyContacted) ...{

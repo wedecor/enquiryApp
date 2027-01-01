@@ -202,42 +202,6 @@ void main() {
     });
   });
 
-  group('isApprovedAmountPending', () {
-    test('approved or completed without a positive total', () {
-      expect(isApprovedAmountPending({'statusValue': 'approved'}), isTrue);
-      expect(isApprovedAmountPending({'statusValue': 'completed', 'totalCost': 0}), isTrue);
-      expect(isApprovedAmountPending({'statusValue': 'approved', 'totalCost': -5}), isTrue);
-      expect(isApprovedAmountPending({'statusValue': 'approved', 'totalCost': null}), isTrue);
-      // Legacy alias resolves to approved.
-      expect(isApprovedAmountPending({'statusValue': 'confirmed'}), isTrue);
-    });
-
-    test('false once a total exists or before approval', () {
-      expect(isApprovedAmountPending({'statusValue': 'approved', 'totalCost': 50000}), isFalse);
-      expect(isApprovedAmountPending({'statusValue': 'completed', 'totalCost': 1.5}), isFalse);
-      expect(isApprovedAmountPending({'statusValue': 'in_talks'}), isFalse);
-      expect(isApprovedAmountPending({'statusValue': 'new'}), isFalse);
-      expect(isApprovedAmountPending({'statusValue': 'cancelled'}), isFalse);
-      expect(isApprovedAmountPending(<String, dynamic>{}), isFalse);
-    });
-
-    test('multi-function booking uses the one top-level total', () {
-      final functions = [
-        {'eventType': 'haldi', 'date': '2026-12-10'},
-        {'eventType': 'wedding', 'date': '2026-12-12'},
-      ];
-      expect(isApprovedAmountPending({'statusValue': 'approved', 'functions': functions}), isTrue);
-      expect(
-        isApprovedAmountPending({
-          'statusValue': 'approved',
-          'functions': functions,
-          'totalCost': 400000,
-        }),
-        isFalse,
-      );
-    });
-  });
-
   group('bookingHasAmount', () {
     test('only a positive number counts', () {
       expect(bookingHasAmount({'totalCost': 1}), isTrue);

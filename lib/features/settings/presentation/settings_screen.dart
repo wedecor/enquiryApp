@@ -11,7 +11,6 @@ import '../../../ui/components/glass_segmented_tabs.dart';
 import '../../../ui/components/glass_state_message.dart';
 import 'tabs/account_tab.dart';
 import 'tabs/admin_tab.dart';
-import 'tabs/dashboard_defaults_tab.dart';
 import 'tabs/preferences_tab.dart';
 import 'tabs/privacy_tab.dart';
 
@@ -30,7 +29,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with TickerProv
   static const _baseSegments = [
     GlassSegment('Account', icon: Icons.person_outline_rounded),
     GlassSegment('Preferences', icon: Icons.tune_rounded),
-    GlassSegment('Dashboard', icon: Icons.space_dashboard_outlined),
     GlassSegment('Privacy', icon: Icons.privacy_tip_outlined),
   ];
 
@@ -91,7 +89,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with TickerProv
   }
 
   Widget _buildSettingsScreen(BuildContext context, bool isAdmin) {
-    const baseTabViews = [AccountTab(), PreferencesTab(), DashboardDefaultsTab(), PrivacyTab()];
+    const baseTabViews = [AccountTab(), PreferencesTab(), PrivacyTab()];
 
     final segments = isAdmin ? [..._baseSegments, _adminSegment] : _baseSegments;
     final tabViews = isAdmin ? [...baseTabViews, const AdminTab()] : baseTabViews;

@@ -5,6 +5,7 @@ import '../../../core/constants/status_vocabulary.dart';
 import '../../../core/logging/logger.dart';
 import '../../../core/providers/audit_provider.dart';
 import '../../../core/services/audit_service.dart';
+import '../../../core/services/contact_log_service.dart';
 import '../../../core/services/enquiry_financials.dart';
 import '../../../core/services/firestore_service.dart';
 import '../../../services/dropdown_lookup.dart';
@@ -161,6 +162,17 @@ class EnquiryRepository {
         if (!isLocationKnownInData(merged)) throw const ApprovalLocationRequiredException();
       }
 
+      final spokeNow =
+          oldStatusValue == EnquiryStatus.newEnquiry.value &&
+          canonicalNext == EnquiryStatus.inTalks.value;
+      if (spokeNow) {
+        transaction.set(docRef.collection('contacts').doc(), {
+          'type': ContactType.manual.value,
+          'at': FieldValue.serverTimestamp(),
+          'by': userId,
+        });
+      }
+
       transaction.update(docRef, {
         ...parts.parent,
         'statusValue': canonicalNext,
@@ -174,6 +186,9 @@ class EnquiryRepository {
         'status_slug': FieldValue.delete(),
         for (final field in EnquiryStageFields.fieldsToStamp(oldEnquiryData, canonicalNext))
           field: FieldValue.serverTimestamp(),
+        // Moving a New enquiry to In Talks means someone spoke to the customer.
+        if (spokeNow)
+          ...ContactLogService.contactUpdateFields(oldEnquiryData, type: ContactType.manual),
         if (isLost && lostReason != null) ...lostReason.toFields(),
         if (clearLost)
           for (final field in EnquiryStageFields.lostOnlyFields) field: FieldValue.delete(),
@@ -187,6 +202,19 @@ class EnquiryRepository {
           newValue: canonicalNext,
         ),
       );
+
+      // Reopened with a new event date.
+      final newDate = extras['eventDate'];
+      if (newDate is Timestamp && newDate != oldEnquiryData['eventDate']) {
+        transaction.set(
+          _auditService.newHistoryRef(id),
+          _auditService.buildHistoryEntry(
+            fieldChanged: 'eventDate',
+            oldValue: oldEnquiryData['eventDate'],
+            newValue: newDate,
+          ),
+        );
+      }
 
       final newLocation = extras['eventLocation'];
       final oldLocation = oldEnquiryData['eventLocation'];

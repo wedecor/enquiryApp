@@ -10,9 +10,12 @@ import {
   FollowUpConfig,
   followUpNotificationId,
   isFollowUpDue,
+  followUpNotificationContent,
   isFollowUpPushDue,
+  isPreEventConfirmNotified,
   nextAutoDueAt,
   nextIstSlot,
+  preEventConfirmNotificationId,
   parseFollowUpConfig,
   planFollowUpOnWrite,
   reminderNotificationId,
@@ -109,6 +112,29 @@ describe("isFollowUpDue (pure + shared fixture)", () => {
 
   it("deterministic id is fu_{id}_{yyyy-mm-dd IST}", () => {
     assert.equal(followUpNotificationId("e1", now), "fu_e1_2026-11-07");
+  });
+});
+
+describe("pre-event confirm push (pure)", () => {
+  const eventDate = ist("2026-11-20T00:00");
+
+  it("counts only a push sent in the days before this event date", () => {
+    assert.equal(isPreEventConfirmNotified({}, eventDate), false);
+    assert.equal(isPreEventConfirmNotified({ preEventConfirmNotifiedAt: ist("2026-11-18T10:00") }, eventDate), true);
+    // Sent for 9 Nov, then the event moved to the 20th: remind again.
+    assert.equal(isPreEventConfirmNotified({ preEventConfirmNotifiedAt: ist("2026-11-07T10:00") }, eventDate), false);
+  });
+
+  it("id carries the event day, so a moved event gets its own push", () => {
+    assert.equal(preEventConfirmNotificationId("e1", eventDate), "pec_e1_2026-11-20");
+  });
+});
+
+describe("push text without an event date (pure)", () => {
+  it("says the date is not decided", () => {
+    const content = followUpNotificationContent("e1", enquiry({ eventDate: null }), null, null);
+    assert.equal(content.title, "Follow up: date not decided");
+    assert.equal(content.body, "Priya Sharma · Birthday");
   });
 });
 
@@ -324,7 +350,7 @@ describe("daily follow-up reminders (emulator)", { skip: !hasEmulator }, () => {
     assert.equal(stats.matched, 7);
     assert.equal(stats.sent, 5);
     const items = await followUpInbox("staff1");
-    assert.ok(items.some((n) => n.id === "pec_confirm1"));
+    assert.ok(items.some((n) => n.id === "pec_confirm1_2026-11-09"));
   });
 });
 

@@ -51,7 +51,7 @@ class DataIntegrationsTab extends ConsumerWidget {
               icon: Icons.checklist_rounded,
               iconColor: AppColorScheme.chartBlue,
               title: 'Item templates',
-              subtitle: 'Prefill booking items by event type',
+              subtitle: 'Item lists you can add to a booking, by event type',
               trailing: const SettingsChevron(),
               onTap: () {
                 Navigator.of(
@@ -127,70 +127,13 @@ class DataIntegrationsTab extends ConsumerWidget {
               icon: Icons.auto_fix_high_rounded,
               title: 'Auto-close',
               subtitle:
-                  'Past approved bookings are marked Completed; open enquiries '
-                  'are kept and flagged for follow-up',
+                  'After the event date, approved bookings are marked Completed '
+                  'and open enquiries are closed (date passed)',
             ),
           ],
         ),
         const _RecentlyDeletedGroup(),
-        const SettingsNote(
-          title: 'Integration Status',
-          child: Column(
-            children: [
-              _StatusItem(
-                title: 'SMTP Email',
-                status: 'Active (Gmail)',
-                icon: Icons.email_outlined,
-              ),
-              _StatusItem(
-                title: 'Push Notifications',
-                status: 'Active (FCM)',
-                icon: Icons.notifications_none_rounded,
-              ),
-              _StatusItem(title: 'Cloud Functions', status: 'Deployed', icon: Icons.cloud_outlined),
-              _StatusItem(title: 'Firestore', status: 'Connected', icon: Icons.storage_rounded),
-            ],
-          ),
-        ),
       ],
-    );
-  }
-}
-
-class _StatusItem extends StatelessWidget {
-  const _StatusItem({required this.title, required this.status, required this.icon});
-
-  final String title;
-  final String status;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final cs = Theme.of(context).colorScheme;
-    const color = AppColorScheme.chartGreen;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: cs.onSurfaceVariant),
-          const SizedBox(width: AppTokens.space2),
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-            ),
-          ),
-          const StatusDot(color: color, size: 7),
-          const SizedBox(width: AppTokens.space2),
-          Text(
-            status,
-            style: t.labelMedium?.copyWith(color: color, fontWeight: FontWeight.w600),
-          ),
-        ],
-      ),
     );
   }
 }

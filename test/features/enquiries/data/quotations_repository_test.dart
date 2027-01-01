@@ -154,6 +154,11 @@ void main() {
       expect(enquiry.data()!['statusLabel'], 'In Talks');
       expect(enquiry.data()!['assignedTo'], 'admin-1');
       expect(enquiry.data()!['assigneeName'], 'Admin One');
+      // A sent quote is a contact: it keeps the enquiry out of Follow Up today.
+      expect(enquiry.data()!['lastContactAt'], isNotNull);
+      expect(enquiry.data()!['contactCount'], 1);
+      final contacts = await enquiry.reference.collection('contacts').get();
+      expect(contacts.docs.single.data()['type'], 'whatsapp');
 
       final history = await fakeDb
           .collection(FirestoreCollections.enquiries)

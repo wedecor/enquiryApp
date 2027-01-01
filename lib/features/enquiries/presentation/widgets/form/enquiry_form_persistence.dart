@@ -14,8 +14,15 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
   final _totalCostController = TextEditingController();
   final _advancePaidController = TextEditingController();
   final _quotedAmountController = TextEditingController();
+  final _whatsappController = TextEditingController();
 
   DateTime? _selectedDate;
+
+  /// The customer hasn't fixed a date yet; saved with no event date.
+  bool _dateUndecided = false;
+
+  /// Create mode: when to call the customer back (none = the usual follow-ups).
+  DateTime? _callBackOn;
   DateTime? _quotedAt;
   String? _selectedEventType;
   String? _selectedStatus;
@@ -29,8 +36,6 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
   bool _assigneeTouchedByUser = false;
   String? _selectedSource;
 
-  /// Create mode: default ON so manual enquiries don't look "uncontacted".
-  bool _alreadySpokeToCustomer = true;
   final List<XFile> _selectedImages = [];
 
   /// Stored images: Storage paths or legacy URLs (see `enquiryImageRefs`).
@@ -70,8 +75,8 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
 
   // Customer lookup (create mode): existing customer + open-enquiry duplicate warning.
   Timer? _lookupDebounce;
-  String? _whatsappNumber; // from prefill / "Use details"; no form field of its own
-  String? _whatsappForPhone; // normalized phone [_whatsappNumber] belongs to
+  String? _filledWhatsapp; // WhatsApp number filled in from prefill / "Use details"
+  String? _filledWhatsappForPhone; // normalized phone [_filledWhatsapp] belongs to
   String? _lookupPhone; // normalized phone of the last lookup
   CustomerLookupResult? _customerLookup; // non-null only for a known customer
   String? _duplicateDismissedForPhone;
@@ -115,6 +120,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
           _nameController.text = (data['customerName'] as String?) ?? '';
           _phoneController.text = (data['customerPhone'] as String?) ?? '';
           _emailController.text = (data['customerEmail'] as String?) ?? '';
+          _whatsappController.text = (data['whatsappNumber'] as String?) ?? '';
           _locationController.text = (data['eventLocation'] as String?) ?? '';
           _locationPlace = EnquiryPlace.fromData(data);
           _notesController.text = enquiryNotesFrom(data) ?? '';
@@ -161,6 +167,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
           }
 
           _selectedDate = parseEnquiryDateTime(data['eventDate']);
+          _dateUndecided = _selectedDate == null;
 
           // Multi-function booking: open the Functions editor.
           final rawFunctions = data['functions'];
@@ -204,8 +211,9 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     _phoneController.text = prefill.customerPhone ?? '';
     _emailController.text = prefill.customerEmail ?? '';
     _locationController.text = prefill.eventLocation ?? '';
-    _whatsappNumber = prefill.whatsappNumber;
-    _whatsappForPhone = normalizePhone(prefill.customerPhone);
+    _whatsappController.text = prefill.whatsappNumber ?? '';
+    _filledWhatsapp = prefill.whatsappNumber?.trim();
+    _filledWhatsappForPhone = normalizePhone(prefill.customerPhone);
     final source = prefill.source?.trim();
     if (source != null && source.isNotEmpty) _selectedSource = source;
     // "Add another event": the user already said this is a different event.
@@ -216,17 +224,29 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
 
   bool get _isCreateMode => widget.mode != 'edit';
 
-  /// WhatsApp number to save — only while the phone still belongs to that customer.
-  String? get _currentWhatsapp =>
-      _whatsappForPhone != null && normalizePhone(_phoneController.text) == _whatsappForPhone
-      ? _whatsappNumber
-      : null;
+  /// Separate WhatsApp number to save; null when empty or the same as the phone.
+  String? get _currentWhatsapp {
+    final text = _whatsappController.text.trim();
+    if (text.isEmpty || normalizePhone(text) == normalizePhone(_phoneController.text)) return null;
+    return text;
+  }
+
+  /// A filled-in WhatsApp number belongs to the customer it came from: typing another
+  /// phone number clears it, so messages can't go to the previous customer.
+  void _dropWhatsappOfPreviousPhone(String normalizedPhone) {
+    final filled = _filledWhatsapp;
+    if (filled == null || normalizedPhone == _filledWhatsappForPhone) return;
+    if (_whatsappController.text.trim() == filled) _whatsappController.clear();
+    _filledWhatsapp = null;
+    _filledWhatsappForPhone = null;
+  }
 
   /// Debounced lookup once the phone has enough digits (create mode only).
   void _onPhoneChanged() {
     if (!_isCreateMode) return;
     final text = _phoneController.text;
     final normalized = normalizePhone(text);
+    _dropWhatsappOfPreviousPhone(normalized);
     if (phoneDigitCount(text) < CustomerLookupService.minDigits) {
       _lookupDebounce?.cancel();
       _lookupPhone = null;
@@ -371,8 +391,9 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       _nameController.text = pick(_nameController.text, customer.name);
       _emailController.text = pick(_emailController.text, customer.email);
       final whatsapp = pick(_currentWhatsapp ?? '', customer.whatsappNumber);
-      _whatsappNumber = whatsapp.isEmpty ? null : whatsapp;
-      _whatsappForPhone = _lookupPhone;
+      _whatsappController.text = whatsapp;
+      _filledWhatsapp = whatsapp.isEmpty ? null : whatsapp;
+      _filledWhatsappForPhone = _lookupPhone;
     });
   }
 
@@ -461,6 +482,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
   /// date / location already entered; later presses add an empty card.
   void _addFunction() {
     setState(() {
+      _dateUndecided = false;
       final drafts = _functionDrafts;
       if (drafts == null) {
         final solo = _soloFunction;
@@ -569,6 +591,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     _totalCostController.dispose();
     _advancePaidController.dispose();
     _quotedAmountController.dispose();
+    _whatsappController.dispose();
     super.dispose();
   }
 
@@ -642,10 +665,11 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
         );
         return;
       }
-    } else if (_selectedDate == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Please select an event date')));
+    } else if (_selectedDate == null && !_dateUndecided) {
+      _snack('Please select an event date, or tick "Date not decided yet"');
+      return;
+    } else if (_selectedDate == null && _isBookingStatus(_selectedStatus)) {
+      _snack('A booking needs an event date');
       return;
     } else if (_selectedEventType == null) {
       ScaffoldMessenger.of(
@@ -698,12 +722,57 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     }
   }
 
+  void _snack(String message) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+
+  static bool _isBookingStatus(String? status) =>
+      EnquiryStatus.isApproved(status) ||
+      EnquiryStatus.fromValue(status) == EnquiryStatus.completed;
+
+  /// Runs the normal approval steps (Confirm booking sheet, date clash) on an enquiry
+  /// that was just saved as In Talks. False = cancelled; it stays In Talks.
+  Future<bool> _approveAfterCreate(
+    String enquiryId, {
+    required UserModel currentUser,
+    required List<DateTime> days,
+  }) async {
+    final booking = await ensureApprovalBooking(
+      context,
+      ref,
+      enquiryId: enquiryId,
+      data: const {},
+      isAdmin: ref.read(isAdminProvider),
+    );
+    if (!booking.proceed || !mounted) return false;
+    final proceed = await confirmApprovedDateClash(
+      context,
+      ref,
+      eventDates: days,
+      excludeEnquiryId: enquiryId,
+      isDateChange: false,
+    );
+    if (!proceed || !mounted) return false;
+    await ref
+        .read(enquiryRepositoryProvider)
+        .updateStatus(
+          id: enquiryId,
+          nextStatus: EnquiryStatus.approved.value,
+          userId: currentUser.uid,
+          extraFields: booking.fields,
+        );
+    return true;
+  }
+
   Future<void> _createEnquiry(UserModel currentUser) async {
     final firestoreService = ref.read(firestoreServiceProvider);
     final dropdownLookup = await ref.read(dropdownLookupProvider.future);
     final isAdmin = ref.read(isAdminProvider);
 
-    const statusValue = 'new';
+    // Approved goes through the normal approval steps once the enquiry exists.
+    final wantsApproval = isAdmin && EnquiryStatus.isApproved(_selectedStatus);
+    final statusValue = (wantsApproval || EnquiryStatus.isInTalks(_selectedStatus))
+        ? EnquiryStatus.inTalks.value
+        : EnquiryStatus.newEnquiry.value;
     final statusLabel = dropdownLookup.labelForStatus(statusValue);
 
     // Multi-function booking: top-level type / date / location follow the functions
@@ -714,7 +783,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     final syncLocation = multi ? functionSyncFields(functions)['eventLocation'] as String? : null;
     final eventTypeValue = main?.eventType ?? _selectedEventType!;
     final eventTypeLabel = main?.label ?? dropdownLookup.labelForEventType(eventTypeValue);
-    final eventDate = multi ? sortEventFunctions(functions).last.day : _selectedDate!;
+    final eventDate = multi ? sortEventFunctions(functions).last.day : _selectedDate;
     final place = multi ? null : _locationPlace;
 
     final priorityValue = _selectedPriority ?? 'medium';
@@ -770,7 +839,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       locationArea: place?.area,
       locationCity: place?.city,
       functions: functions,
-      alreadySpokeToCustomer: _alreadySpokeToCustomer,
+      callBackAt: wantsApproval ? null : _callBackOn,
     );
 
     // Upload reference images if any and save their Storage paths
@@ -821,12 +890,35 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       );
     }
 
+    var approved = false;
+    if (wantsApproval && eventDate != null && mounted) {
+      try {
+        approved = await _approveAfterCreate(
+          enquiryId,
+          currentUser: currentUser,
+          days: distinctBookingDays(multi ? [for (final f in functions) f.day] : [eventDate]),
+        );
+      } catch (e) {
+        Log.e('EnquiryFormScreen: approve after create failed', error: e);
+      }
+    }
+
     if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Enquiry created successfully!')));
+      _snack(switch ((wantsApproval, approved)) {
+        (true, true) => 'Booking saved as Approved',
+        (true, false) => 'Saved as In Talks — not approved yet',
+        _ => 'Enquiry created',
+      });
       Navigator.of(context).pop();
     }
+  }
+
+  /// Event type labels for the search index; an enquiry without a date has no functions.
+  static List<String> _storedTypeLabels(Map<String, dynamic> data) {
+    final labels = functionTypeLabels(functionsOf(data));
+    if (labels.isNotEmpty) return labels;
+    final label = (data['eventTypeLabel'] ?? data['eventTypeValue'] ?? data['eventType']);
+    return [if (label is String) label];
   }
 
   static String _canonicalOldStatus(Map<String, dynamic> data) {
@@ -845,6 +937,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       name: _nameController.text,
       email: _emailController.text,
       phone: _phoneController.text,
+      whatsapp: _currentWhatsapp,
       eventType: _selectedEventType,
       eventDate: _selectedDate,
       functions: functions,
@@ -862,8 +955,6 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       quotedAt: _quotedAt,
     );
     if (initial != null) {
-      // No WhatsApp field in the edit form.
-      values[EnquiryEditField.whatsapp] = initial[EnquiryEditField.whatsapp];
       if (_functionsMode && functions != null) {
         for (final key in enquiryEventFieldKeys) {
           if (key != EnquiryEditField.functions) values[key] = initial[key];
@@ -889,7 +980,31 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     );
   }
 
+  /// The phone changed but the separate WhatsApp number didn't: messages would keep
+  /// going to the old one, so ask. False = the user wants to go back to the form.
+  Future<bool> _checkWhatsappAfterPhoneChange() async {
+    final initial = _initialValues;
+    final whatsapp = _currentWhatsapp;
+    if (initial == null || whatsapp == null) return true;
+    final phone = _phoneController.text.trim();
+    final oldPhone = initial[EnquiryEditField.phone] as String?;
+    if (normalizePhone(phone) == normalizePhone(oldPhone)) return true;
+    if (initial[EnquiryEditField.whatsapp] != whatsapp) return true;
+    final useNew = await ConfirmationDialog.show(
+      context: context,
+      title: 'Use the new number on WhatsApp too?',
+      message: 'WhatsApp messages still go to $whatsapp.',
+      confirmText: 'Use $phone',
+      cancelText: 'Keep $whatsapp',
+      icon: Icons.chat_outlined,
+    );
+    if (!mounted) return false;
+    if (useNew) _whatsappController.clear();
+    return true;
+  }
+
   Future<void> _updateEnquiry(UserModel currentUser) async {
+    if (!await _checkWhatsappAfterPhoneChange()) return;
     final firestoreService = ref.read(firestoreServiceProvider);
     final dropdownLookup = await ref.read(dropdownLookupProvider.future);
 
@@ -962,7 +1077,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     final eventTypeLabel = multi
         ? syncFields!['eventTypeLabel']! as String
         : dropdownLookup.labelForEventType(eventTypeValue);
-    final newEventDate = multi ? sortEventFunctions(functions).last.day : _selectedDate!;
+    final newEventDate = multi ? sortEventFunctions(functions).last.day : _selectedDate;
 
     final priorityValue = _selectedPriority;
     final priorityLabel = priorityValue != null
@@ -1001,6 +1116,19 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
     final effectiveEventDate = dateWritten
         ? newEventDate
         : (parseEnquiryDateTime(oldEnquiryData['eventDate']) ?? newEventDate);
+
+    if (_isBookingStatus(statusValue) && effectiveEventDate == null) {
+      _snack('A booking needs an event date');
+      return;
+    }
+    // A reopened enquiry whose date has passed would be closed again by the daily job.
+    if (statusDidChange &&
+        effectiveEventDate != null &&
+        isReopening(oldStatusValue, statusValue) &&
+        DateUtils.dateOnly(effectiveEventDate).isBefore(DateUtils.dateOnly(DateTime.now()))) {
+      _snack('Choose a new event date to reopen this enquiry');
+      return;
+    }
 
     // Money (admin only): derived payment status travels with the amounts.
     final oldTotalCost = oldEnquiryData['totalCost'] as num?;
@@ -1084,7 +1212,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       final approving = statusDidChange;
       final oldDays = functionDaysOf(oldEnquiryData).toSet();
       final newDays = (dateWritten || w(EnquiryEditField.functions))
-          ? distinctBookingDays(multi ? [for (final f in functions) f.day] : [newEventDate])
+          ? distinctBookingDays(multi ? [for (final f in functions) f.day] : [?newEventDate])
           : oldDays.toList();
       final daysToCheck = approving ? newDays : newDays.where((d) => !oldDays.contains(d)).toList();
       if (daysToCheck.isNotEmpty) {
@@ -1204,7 +1332,8 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
           'eventTypeValue': eventTypeValue,
           'eventTypeLabel': eventTypeLabel,
         },
-        if (w(EnquiryEditField.eventDate)) 'eventDate': Timestamp.fromDate(newEventDate),
+        if (w(EnquiryEditField.eventDate))
+          'eventDate': newEventDate == null ? null : Timestamp.fromDate(newEventDate),
         // One function with a time / notes keeps its array; otherwise a former
         // multi-function booking goes back to the single-event shape.
         if (anyEventWritten)
@@ -1226,6 +1355,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
           'customerEmail': newCustomerEmail.toLowerCase()
         else
           'customerEmail': FieldValue.delete(),
+      if (w(EnquiryEditField.whatsapp)) 'whatsappNumber': _currentWhatsapp ?? FieldValue.delete(),
       ...eventFields,
       if (w(EnquiryEditField.notes))
         if (newDescription.isNotEmpty)
@@ -1312,7 +1442,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
           description: effectiveNotes,
           notes: effectiveNotes,
           eventTypes: !eventTypesChanged
-              ? functionTypeLabels(functionsOf(oldEnquiryData))
+              ? _storedTypeLabels(oldEnquiryData)
               : functions != null
               ? functionTypeLabels(functions)
               : [eventTypeLabel],
@@ -1362,18 +1492,32 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
       },
     );
 
+    if (w(EnquiryEditField.eventDate) && !multi && newEventDate == null) {
+      changes['eventDate'] = {
+        'old_value': oldEnquiryData['eventDate'] ?? 'Not Set',
+        'new_value': 'Not decided yet',
+      };
+    }
+    if (w(EnquiryEditField.whatsapp)) {
+      changes['whatsappNumber'] = {
+        'old_value': server[EnquiryEditField.whatsapp] ?? 'Same as phone',
+        'new_value': _currentWhatsapp ?? 'Same as phone',
+      };
+    }
+
     // Functions added / changed / removed: one readable "Functions" entry.
     if (w(EnquiryEditField.functions)) {
       final oldFunctions = functionsOf(oldEnquiryData);
       final newFunctions =
           functions ??
           [
-            EventFunction(
-              id: EventFunction.legacyId,
-              eventType: eventTypeValue,
-              eventTypeLabel: eventTypeLabel,
-              date: newEventDate,
-            ),
+            if (newEventDate != null)
+              EventFunction(
+                id: EventFunction.legacyId,
+                eventType: eventTypeValue,
+                eventTypeLabel: eventTypeLabel,
+                date: newEventDate,
+              ),
           ];
       if (oldFunctions.length > 1 || newFunctions.length > 1) {
         final oldSummary = functionsSummary(oldFunctions);
@@ -1381,7 +1525,7 @@ mixin _EnquiryFormPersistence on ConsumerState<EnquiryFormScreen> {
         if (oldSummary != newSummary) {
           changes['functions'] = {
             'old_value': oldSummary.isEmpty ? 'Not Set' : oldSummary,
-            'new_value': newSummary,
+            'new_value': newSummary.isEmpty ? 'Not Set' : newSummary,
           };
         }
       }

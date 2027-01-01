@@ -1,13 +1,10 @@
-/// Pure helpers for the optional amounts in the Confirm booking sheet and the
-/// "Amount pending" marker.
+/// Pure helpers for the optional amounts in the Confirm booking sheet.
 ///
 /// Money is never required: empty fields write nothing, and only amounts the admin
 /// actually changed are written (financial fields are admin-only in the rules).
 library;
 
 import 'package:intl/intl.dart';
-
-import '../../../core/constants/status_vocabulary.dart';
 
 /// Canonical payment status values (see `DropdownDefaults.paymentStatuses`).
 const String kPaymentStatusPaid = 'paid';
@@ -51,14 +48,6 @@ String? bookingBalanceText({double? total, double? advance}) {
 bool bookingHasAmount(Map<String, dynamic> data) {
   final total = data['totalCost'];
   return total is num && total > 0;
-}
-
-/// Approved or completed booking without a total amount yet — shown to admins as
-/// "Amount pending" (approving never requires an amount).
-bool isApprovedAmountPending(Map<String, dynamic> data) {
-  final status = EnquiryStatus.fromValue(data['statusValue'] as String?);
-  if (status != EnquiryStatus.approved && status != EnquiryStatus.completed) return false;
-  return !bookingHasAmount(data);
 }
 
 /// Confirm booking sheet subtitle: "Ayesha Khan · Wedding · 12 Dec 2026", skipping

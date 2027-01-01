@@ -5,43 +5,66 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../primitives/primitives.dart';
 
-/// Quick actions for an enquiry list row (long-press or overflow).
+/// Quick action for an enquiry list row (long-press).
 class EnquiryRowAction {
   const EnquiryRowAction({
     required this.label,
     required this.icon,
     required this.onSelected,
     this.tint,
+    this.primary = false,
   });
 
   final String label;
   final IconData icon;
   final Future<void> Function() onSelected;
   final Color? tint;
+
+  /// Call / WhatsApp: shown as buttons above the status list.
+  final bool primary;
 }
 
+/// Long-press sheet: who it is, Call / WhatsApp, the status as full-height rows
+/// ([statusBuilder]), then the remaining actions.
+///
+/// [statusBuilder] gets a callback that closes the sheet once a status was saved.
 Future<void> showEnquiryRowActionsSheet(
   BuildContext context, {
   required String customerName,
   required List<EnquiryRowAction> actions,
+  String? subtitle,
+  Widget Function(VoidCallback close)? statusBuilder,
 }) async {
-  if (actions.isEmpty) return;
+  if (actions.isEmpty && statusBuilder == null) return;
 
   await showModalBottomSheet<void>(
     context: context,
     showDragHandle: false,
     isScrollControlled: true,
+    useSafeArea: true,
     backgroundColor: Colors.transparent,
     elevation: 0,
-    builder: (ctx) => _ActionsSheet(customerName: customerName, actions: actions),
+    builder: (ctx) => _ActionsSheet(
+      customerName: customerName,
+      subtitle: subtitle,
+      actions: actions,
+      status: statusBuilder?.call(() => Navigator.of(ctx).pop()),
+    ),
   );
 }
 
 class _ActionsSheet extends StatelessWidget {
-  const _ActionsSheet({required this.customerName, required this.actions});
+  const _ActionsSheet({
+    required this.customerName,
+    required this.actions,
+    this.subtitle,
+    this.status,
+  });
 
   final String customerName;
+  final String? subtitle;
   final List<EnquiryRowAction> actions;
+  final Widget? status;
 
   Future<void> _run(BuildContext context, EnquiryRowAction action) async {
     Navigator.pop(context);
@@ -53,7 +76,15 @@ class _ActionsSheet extends StatelessWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final s = AppSurfaces.of(context);
-    final columns = actions.length == 4 ? 2 : actions.length.clamp(1, 3);
+    final primary = [
+      for (final a in actions)
+        if (a.primary) a,
+    ];
+    final others = [
+      for (final a in actions)
+        if (!a.primary) a,
+    ];
+    final line = subtitle?.trim() ?? '';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(AppTokens.space2, 0, AppTokens.space2, AppTokens.space2),
@@ -61,10 +92,10 @@ class _ActionsSheet extends StatelessWidget {
         blur: true,
         strong: true,
         shadow: true,
-        borderRadius: AppRadius.xxLarge,
+        borderRadius: AppRadius.large,
         child: SafeArea(
           top: false,
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(
               AppTokens.space5,
               AppTokens.space3,
@@ -85,56 +116,74 @@ class _ActionsSheet extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: AppTokens.space5),
-                const Eyebrow('Quick actions', accent: true),
-                const SizedBox(height: AppTokens.space1),
+                const SizedBox(height: AppTokens.space4),
                 Text(
                   customerName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
                 ),
-                const SizedBox(height: AppTokens.space5),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    const gap = AppTokens.space3;
-                    final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
-                    return Wrap(
-                      spacing: gap,
-                      runSpacing: gap,
-                      children: [
-                        for (var i = 0; i < actions.length; i++)
-                          SizedBox(
-                            width: width,
-                            child: StaggerIn(
-                              index: i,
-                              child: _ActionTile(
-                                action: actions[i],
-                                onTap: () => _run(context, actions[i]),
-                              ),
+                if (line.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    line,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+                  ),
+                ],
+                if (primary.isNotEmpty) ...[
+                  const SizedBox(height: AppTokens.space4),
+                  Row(
+                    children: [
+                      for (var i = 0; i < primary.length; i++) ...[
+                        if (i > 0) const SizedBox(width: AppTokens.space2),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(AppTokens.minTapTarget),
+                            ),
+                            onPressed: () => _run(context, primary[i]),
+                            icon: Icon(primary[i].icon, size: 20, color: primary[i].tint),
+                            label: Text(
+                              primary[i].label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
+                        ),
                       ],
-                    );
-                  },
-                ),
-                const SizedBox(height: AppTokens.space3),
-                Pressable(
-                  onTap: () => Navigator.pop(context),
-                  borderRadius: AppRadius.large,
-                  child: Container(
-                    height: AppTokens.minTapTarget + 4,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      borderRadius: AppRadius.large,
-                      border: Border.all(color: s.microBorder),
-                    ),
-                    child: Text(
-                      'Cancel',
-                      style: theme.textTheme.labelLarge?.copyWith(color: cs.onSurfaceVariant),
-                    ),
+                    ],
                   ),
-                ),
+                ],
+                if (status != null) ...[const _SheetLabel('Status'), status!],
+                if (others.isNotEmpty) ...[
+                  const _SheetLabel('More'),
+                  for (final action in others)
+                    InkWell(
+                      onTap: () => _run(context, action),
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: AppTokens.minTapTarget),
+                        decoration: BoxDecoration(
+                          border: Border(top: BorderSide(color: s.microBorder)),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(action.icon, size: 20, color: action.tint ?? cs.onSurfaceVariant),
+                            const SizedBox(width: AppTokens.space3),
+                            Expanded(
+                              child: Text(
+                                action.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyLarge,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
               ],
             ),
           ),
@@ -144,61 +193,19 @@ class _ActionsSheet extends StatelessWidget {
   }
 }
 
-class _ActionTile extends StatelessWidget {
-  const _ActionTile({required this.action, required this.onTap});
+class _SheetLabel extends StatelessWidget {
+  const _SheetLabel(this.text);
 
-  final EnquiryRowAction action;
-  final VoidCallback onTap;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final s = AppSurfaces.of(context);
-    final tint = action.tint ?? s.accentInk;
-
-    return Pressable(
-      onTap: onTap,
-      borderRadius: AppRadius.large,
-      pressedScale: 0.95,
-      semanticLabel: action.label,
-      child: GlassPanel(
-        borderRadius: AppRadius.large,
-        tint: tint.withValues(alpha: 0.06),
-        padding: const EdgeInsets.fromLTRB(
-          AppTokens.space3,
-          AppTokens.space4,
-          AppTokens.space3,
-          AppTokens.space3,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: tint.withValues(alpha: 0.12),
-                border: Border.all(color: tint.withValues(alpha: 0.22)),
-              ),
-              child: Icon(action.icon, size: 20, color: tint),
-            ),
-            const SizedBox(height: AppTokens.space3),
-            // Reserve two lines so tiles in a row share one height.
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: MediaQuery.textScalerOf(context).scale(AppTokens.fontSizeBody) * 2.8,
-              ),
-              child: Text(
-                action.label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
-              ),
-            ),
-          ],
-        ),
+    return Padding(
+      padding: const EdgeInsets.only(top: AppTokens.space4, bottom: AppTokens.space1),
+      child: Text(
+        text,
+        style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
       ),
     );
   }
@@ -212,28 +219,13 @@ List<EnquiryRowAction> contactEnquiryRowActions({
   required Future<void> Function(String phone) onCall,
   required Future<void> Function(String phone) onWhatsApp,
   Future<void> Function(String phone)? onSaveContact,
-  VoidCallback? onView,
-  VoidCallback? onUpdateStatus,
   String? statusValue,
   Future<void> Function()? onAddNote,
   Future<void> Function()? onShare,
-  Future<void> Function()? onMarkNotInterested,
   Future<void> Function(String phone)? onRequestReview,
 }) {
   final status = EnquiryStatus.fromValue(statusValue);
   final actions = <EnquiryRowAction>[];
-
-  if (onView != null) {
-    actions.add(
-      EnquiryRowAction(
-        label: 'View details',
-        icon: Icons.visibility_outlined,
-        onSelected: () async {
-          onView();
-        },
-      ),
-    );
-  }
 
   final callNumber = phone?.trim();
   if (callNumber != null && callNumber.isNotEmpty) {
@@ -242,6 +234,7 @@ List<EnquiryRowAction> contactEnquiryRowActions({
         label: 'Call',
         icon: Icons.call_outlined,
         tint: AppColorScheme.phoneCall,
+        primary: true,
         onSelected: () => onCall(callNumber),
       ),
     );
@@ -253,7 +246,6 @@ List<EnquiryRowAction> contactEnquiryRowActions({
       EnquiryRowAction(
         label: 'Save contact',
         icon: Icons.person_add_alt_1_outlined,
-        tint: AppColorScheme.info,
         onSelected: () => onSaveContact(waNumber),
       ),
     );
@@ -264,19 +256,8 @@ List<EnquiryRowAction> contactEnquiryRowActions({
         label: 'WhatsApp',
         icon: Icons.chat_bubble_outline,
         tint: AppColorScheme.whatsApp,
+        primary: true,
         onSelected: () => onWhatsApp(waNumber),
-      ),
-    );
-  }
-
-  if (onUpdateStatus != null) {
-    actions.add(
-      EnquiryRowAction(
-        label: 'Update status',
-        icon: Icons.swap_horiz_outlined,
-        onSelected: () async {
-          onUpdateStatus();
-        },
       ),
     );
   }
@@ -288,17 +269,8 @@ List<EnquiryRowAction> contactEnquiryRowActions({
   }
 
   if (onShare != null) {
-    actions.add(EnquiryRowAction(label: 'Share', icon: Icons.share_outlined, onSelected: onShare));
-  }
-
-  if (onMarkNotInterested != null &&
-      (status == EnquiryStatus.newEnquiry || status == EnquiryStatus.inTalks)) {
     actions.add(
-      EnquiryRowAction(
-        label: 'Mark not interested',
-        icon: Icons.block,
-        onSelected: onMarkNotInterested,
-      ),
+      EnquiryRowAction(label: 'Copy details', icon: Icons.copy_rounded, onSelected: onShare),
     );
   }
 

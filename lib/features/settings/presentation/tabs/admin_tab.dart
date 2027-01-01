@@ -8,7 +8,6 @@ import 'widgets/admin_company_section.dart';
 import 'widgets/admin_data_section.dart';
 import 'widgets/admin_notification_section.dart';
 import 'widgets/admin_reengagement_section.dart';
-import 'widgets/admin_security_section.dart';
 
 class AdminTab extends ConsumerStatefulWidget {
   const AdminTab({super.key});
@@ -24,7 +23,6 @@ class _AdminTabState extends ConsumerState<AdminTab> with TickerProviderStateMix
     GlassSegment('Company', icon: Icons.storefront_outlined),
     GlassSegment('Notifications', icon: Icons.campaign_outlined),
     GlassSegment('Re-engagement', icon: Icons.event_repeat_outlined),
-    GlassSegment('Security', icon: Icons.shield_outlined),
     GlassSegment('Data', icon: Icons.storage_rounded),
     GlassSegment('About', icon: Icons.info_outline_rounded),
   ];
@@ -66,7 +64,6 @@ class _AdminTabState extends ConsumerState<AdminTab> with TickerProviderStateMix
               CompanyConfigTab(),
               NotificationConfigTab(),
               ReengagementConfigTab(),
-              SecurityConfigTab(),
               DataIntegrationsTab(),
               AboutTab(),
             ],

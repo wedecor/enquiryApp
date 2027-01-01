@@ -7,6 +7,7 @@ import {
   planUncontactedAlert,
   uncontactedClockStart,
   uncontactedNotificationContent,
+  uncontactedRecipients,
 } from "../src/uncontactedLeads";
 import { WEBSITE_LEAD_CREATED_BY } from "../src/websiteLeads";
 
@@ -91,11 +92,25 @@ describe("planUncontactedAlert", () => {
     assert.equal(planUncontactedAlert({ ...base, mergedInto: "x" }, now), null);
   });
 
-  it("skips non-website creates (manual / staff / admin)", () => {
+  it("app leads alert when someone else (or nobody) is to call, not when kept", () => {
     const now = new Date("2026-11-07T06:00:00Z");
-    assert.equal(planUncontactedAlert({ ...base, createdBy: "staff-uid" }, now), null);
-    assert.equal(planUncontactedAlert({ ...base, createdBy: "admin-uid" }, now), null);
+    const app = { ...base, createdBy: "ilyas" };
+    assert.equal(planUncontactedAlert({ ...app, assignedTo: "zakir" }, now), 1);
+    assert.equal(planUncontactedAlert({ ...app, assignedTo: null }, now), 1);
+    assert.equal(planUncontactedAlert({ ...app, assignedTo: "ilyas" }, now), null);
     assert.equal(planUncontactedAlert({ ...base, createdBy: null }, now), null);
+  });
+
+  it("app leads with a callback planned are left alone", () => {
+    const now = new Date("2026-11-07T06:00:00Z");
+    const planned = {
+      ...base,
+      createdBy: "ilyas",
+      assignedTo: "zakir",
+      followUpReason: "callback",
+      followUpDueAt: new Date("2026-11-10T03:30:00Z"),
+    };
+    assert.equal(planUncontactedAlert(planned, now), null);
   });
 
   it("stage 2 only on 10:00 IST slot for prior-day leads ≤ 3 days with alert1 ≥ 12h", () => {
@@ -144,5 +159,26 @@ describe("planUncontactedAlert", () => {
       null,
       "alert1 < 12h",
     );
+  });
+});
+
+describe("uncontactedRecipients", () => {
+  const active = new Set(["ilyas", "admin2", "zakir"]);
+  const admins = ["ilyas", "admin2"];
+
+  it("website leads go to every admin and the assignee", () => {
+    const lead = { createdBy: WEBSITE_LEAD_CREATED_BY, assignedTo: "zakir" };
+    assert.deepEqual(uncontactedRecipients(lead, 1, active, admins).sort(), ["admin2", "ilyas", "zakir"]);
+  });
+
+  it("app leads: the assignee first, then also whoever entered it", () => {
+    const lead = { createdBy: "ilyas", assignedTo: "zakir" };
+    assert.deepEqual(uncontactedRecipients(lead, 1, active, admins), ["zakir"]);
+    assert.deepEqual(uncontactedRecipients(lead, 2, active, admins), ["zakir", "ilyas"]);
+  });
+
+  it("nobody active assigned: whoever entered it", () => {
+    assert.deepEqual(uncontactedRecipients({ createdBy: "ilyas", assignedTo: null }, 1, active, admins), ["ilyas"]);
+    assert.deepEqual(uncontactedRecipients({ createdBy: "ilyas", assignedTo: "gone" }, 1, active, admins), ["ilyas"]);
   });
 });

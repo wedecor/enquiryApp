@@ -5,17 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/status_vocabulary.dart';
 import '../../../../core/contacts/contact_launcher.dart';
 import '../../../../core/contacts/whatsapp_contacts.dart';
-import '../../../../core/providers/role_provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../services/dropdown_lookup.dart';
 import '../../../../ui/components/enquiry_list_row.dart';
 import '../../../../ui/components/enquiry_row_actions_sheet.dart';
 import '../../../admin/users/presentation/users_providers.dart' as users_providers;
-import '../../../enquiries/domain/booking_amounts.dart';
 import '../../../enquiries/domain/enquiry.dart';
 import '../../../enquiries/domain/enquiry_location.dart';
 import '../../../enquiries/domain/event_day.dart';
 import '../../../enquiries/domain/event_functions.dart';
+import '../../../enquiries/presentation/widgets/enquiry_status_rows.dart';
 import 'dashboard_enquiry_tab_actions.dart';
 import 'dashboard_enquiry_utils.dart';
 
@@ -83,7 +82,9 @@ class DashboardEnquiryListRow extends ConsumerWidget {
       whatsapp: whatsapp,
       enquiryId: enquiryId,
       onCall: (p) => actions.onCall(p, customerName, enquiryId),
-      onWhatsApp: (p) => isReminderTab
+      // A booked customer in Follow Up is asked to confirm the event, never
+      // whether they are still interested.
+      onWhatsApp: (p) => isReminderTab && !EnquiryStatus.isApproved(statusValue)
           ? actions.onReminderWhatsApp(
               p,
               customerName,
@@ -112,16 +113,9 @@ class DashboardEnquiryListRow extends ConsumerWidget {
           ),
         );
       },
-      onView: () => actions.onView(enquiryId),
-      onUpdateStatus: () => actions.onUpdateStatus(enquiryModel),
       statusValue: statusValue,
       onAddNote: () => actions.onAddNote(enquiryModel),
       onShare: () => actions.onShare(enquiryModel),
-      onMarkNotInterested: () async {
-        final userId = ref.read(currentUserWithFirestoreProvider).valueOrNull?.uid;
-        if (userId == null) return;
-        await actions.onMarkNotInterested(enquiryId, userId);
-      },
       onRequestReview: (p) => actions.onReviewRequest(
         p,
         customerName,
@@ -152,16 +146,20 @@ class DashboardEnquiryListRow extends ConsumerWidget {
         statusIsApproved: EnquiryStatus.isApproved(statusValue),
         data: data,
       ),
-      amountPending: ref.watch(isAdminProvider) && isApprovedAmountPending(data),
-      setupChipLabel: setupChipLabel(EventDaySheet.fromEnquiry(data)),
+      setupChipLabel: setupChipLabel(EventDaySheet.fromEnquiry(data), functionId: nextFunction?.id),
       onTap: () => actions.onView(enquiryId),
-      onLongPress: sheetActions.isEmpty
-          ? null
-          : () => showEnquiryRowActionsSheet(
-              context,
-              customerName: customerName,
-              actions: sheetActions,
-            ),
+      onLongPress: () => showEnquiryRowActionsSheet(
+        context,
+        customerName: customerName,
+        subtitle: enquirySheetSubtitle(
+          eventTypeLabel: functionsLine ?? eventTypeLabel,
+          dateLabel: functionsLine != null ? null : formatDateLabel(eventDate),
+          location: functionsLine != null ? null : location,
+        ),
+        actions: sheetActions,
+        statusBuilder: (close) =>
+            EnquiryStatusRows(enquiryId: enquiryId, enquiryData: data, onChanged: close),
+      ),
     );
   }
 }

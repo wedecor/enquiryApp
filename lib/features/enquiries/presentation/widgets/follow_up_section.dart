@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/providers/role_provider.dart';
+import '../../../../core/services/contact_log_service.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../../../ui/components/glass_dialog.dart';
 import '../../../dashboard/presentation/widgets/dashboard_enquiry_utils.dart';
@@ -57,9 +58,22 @@ class _FollowUpSectionState extends ConsumerState<FollowUpSection> {
   Future<void> _complete(FollowUpInfo info) => _run(
     (userId) => ref
         .read(followUpServiceProvider)
-        .complete(enquiryId: widget.enquiryId, userId: userId, previousDueAt: info.dueAt),
+        .complete(
+          enquiryId: widget.enquiryId,
+          userId: userId,
+          enquiryData: widget.enquiryData,
+          previousDueAt: info.dueAt,
+        ),
     'Callback marked done',
   );
+
+  /// Spoke to them outside the app (another phone, WhatsApp on the laptop, in person).
+  Future<void> _logContact() => _run((_) async {
+    final ok = await ref
+        .read(contactLogServiceProvider)
+        .record(enquiryId: widget.enquiryId, type: ContactType.manual);
+    if (!ok) throw StateError('contact not saved');
+  }, 'Saved as contacted');
 
   DateTime? _eventDay() {
     final upcoming = earliestUpcomingFollowUpDay(widget.enquiryData, DateTime.now());
@@ -191,6 +205,11 @@ class _FollowUpSectionState extends ConsumerState<FollowUpSection> {
             spacing: AppTokens.space2,
             runSpacing: AppTokens.space2,
             children: [
+              if (!set)
+                FilledButton.tonal(
+                  onPressed: _busy ? null : _logContact,
+                  child: const Text('I spoke to them'),
+                ),
               if (!set && !_eventIsTodayOrPast)
                 OutlinedButton(
                   onPressed: _busy ? null : () => _reschedule(info),

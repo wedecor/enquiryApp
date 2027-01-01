@@ -120,31 +120,8 @@ class _DashboardEnquiriesTabState extends ConsumerState<DashboardEnquiriesTab> {
     final dropdownLookup = ref
         .watch(dropdownLookupProvider)
         .maybeWhen(data: (value) => value, orElse: () => null);
-    // Server hits this tab's live feed doesn't hold (e.g. closed beyond the cap).
-    final olderResults = SliverToBoxAdapter(
-      child: OlderSearchResults(
-        query: searchQuery,
-        shownIds: {for (final doc in allForTab) doc.id},
-        dropdownLookup: dropdownLookup,
-        showAssignee: isAdmin,
-        include: (data) {
-          if (showUnassigned) return enquiryIsUnassigned(data);
-          return mineUid == null || data['assignedTo'] == mineUid;
-        },
-      ),
-    );
-
-    if (rawEnquiries.isEmpty && unassignedNewCount == 0) {
-      return [
-        _centeredContentSliver(
-          DashboardEmptyEnquiries(
-            status: status,
-            searchQuery: searchQuery.isNotEmpty ? searchQuery : null,
-            onClearSearch: searchQuery.isNotEmpty ? onClearSearch : null,
-          ),
-        ),
-        olderResults,
-      ];
+    if (rawEnquiries.isEmpty && unassignedNewCount == 0 && searchQuery.isEmpty) {
+      return [_centeredContentSliver(DashboardEmptyEnquiries(status: status))];
     }
 
     final preFilteredEnquiries = _filterByTab(rawEnquiries, now);
@@ -158,16 +135,68 @@ class _DashboardEnquiriesTabState extends ConsumerState<DashboardEnquiriesTab> {
               )
               .toList(growable: false);
 
-    if (searchQuery.isNotEmpty && filteredEnquiries.isEmpty && unassignedNewCount == 0) {
-      return [
-        _centeredContentSliver(
-          DashboardEmptyEnquiries(
-            status: status,
-            searchQuery: searchQuery,
-            onClearSearch: onClearSearch,
+    // A search covers every status: matches that belong to another tab come next, then
+    // the server's hits for enquiries this feed doesn't hold.
+    final shownIds = {for (final doc in filteredEnquiries) doc.id};
+    final inOtherTabs = searchQuery.isEmpty
+        ? <QueryDocumentSnapshot<Object?>>[]
+        : rawEnquiries
+              .where(
+                (doc) =>
+                    !shownIds.contains(doc.id) &&
+                    matchesEnquirySearchQuery(doc.data() as Map<String, dynamic>, searchQuery),
+              )
+              .toList();
+    _applySort(inOtherTabs, now);
+    final otherResults = [
+      if (inOtherTabs.isNotEmpty) ...[
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              AppTokens.space5,
+              AppTokens.space4,
+              AppTokens.space5,
+              AppTokens.space2,
+            ),
+            child: Eyebrow('In other tabs'),
           ),
         ),
-        olderResults,
+        SliverList.builder(
+          itemCount: inOtherTabs.length,
+          itemBuilder: (context, index) => DashboardEnquiryListRow(
+            enquiry: inOtherTabs[index],
+            actions: actions,
+            dropdownLookup: dropdownLookup,
+          ),
+        ),
+      ],
+      SliverToBoxAdapter(
+        child: OlderSearchResults(
+          query: searchQuery,
+          shownIds: {...shownIds, for (final doc in inOtherTabs) doc.id},
+          dropdownLookup: dropdownLookup,
+          showAssignee: isAdmin,
+          title: 'Other results',
+          include: (data) {
+            if (showUnassigned) return enquiryIsUnassigned(data);
+            return mineUid == null || data['assignedTo'] == mineUid;
+          },
+        ),
+      ),
+    ];
+
+    if (searchQuery.isNotEmpty && filteredEnquiries.isEmpty && unassignedNewCount == 0) {
+      return [
+        if (inOtherTabs.isEmpty)
+          _centeredContentSliver(
+            DashboardEmptyEnquiries(
+              status: status,
+              searchQuery: searchQuery,
+              onClearSearch: onClearSearch,
+            ),
+          ),
+        ...otherResults,
+        const SliverToBoxAdapter(child: SizedBox(height: _bottomClearance)),
       ];
     }
 
@@ -231,7 +260,7 @@ class _DashboardEnquiriesTabState extends ConsumerState<DashboardEnquiriesTab> {
             return index < _staggeredRows ? StaggerIn(index: index, child: row) : row;
           }, childCount: filteredEnquiries.length),
         ),
-      olderResults,
+      ...otherResults,
       const SliverToBoxAdapter(child: SizedBox(height: _bottomClearance)),
     ];
   }

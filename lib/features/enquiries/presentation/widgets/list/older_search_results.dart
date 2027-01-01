@@ -8,7 +8,7 @@ import '../../../data/enquiry_search_service.dart';
 import '../enquiry_list_item.dart';
 
 /// Server search hits that the live list doesn't show, under a small
-/// "Older results" header. Renders nothing for short queries, while loading,
+/// [title] header. Renders nothing for short queries, while loading,
 /// or when every hit is already on screen.
 class OlderSearchResults extends ConsumerWidget {
   const OlderSearchResults({
@@ -18,6 +18,7 @@ class OlderSearchResults extends ConsumerWidget {
     required this.dropdownLookup,
     this.include,
     this.showAssignee = false,
+    this.title = 'Older results',
   });
 
   final String query;
@@ -29,6 +30,7 @@ class OlderSearchResults extends ConsumerWidget {
   /// Extra scope applied to hits (e.g. the dashboard's Mine switch).
   final bool Function(Map<String, dynamic> data)? include;
   final bool showAssignee;
+  final String title;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -42,14 +44,14 @@ class OlderSearchResults extends ConsumerWidget {
       key: const ValueKey('older-search-results'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
             AppTokens.space5,
             AppTokens.space4,
             AppTokens.space5,
             AppTokens.space2,
           ),
-          child: Eyebrow('Older results'),
+          child: Eyebrow(title),
         ),
         for (final hit in older)
           EnquiryListItem(

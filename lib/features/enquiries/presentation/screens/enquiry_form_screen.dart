@@ -25,6 +25,7 @@ import '../../../dashboard/presentation/widgets/dashboard_enquiry_utils.dart';
 import '../../data/booking_clash_service.dart';
 import '../../data/customer_lookup_service.dart';
 import '../../data/enquiry_image_uploader.dart';
+import '../../data/enquiry_repository.dart';
 import '../../domain/booking_amounts.dart';
 import '../../domain/enquiry_change_set.dart';
 import '../../domain/enquiry_images.dart';
@@ -33,6 +34,7 @@ import '../../domain/enquiry_location.dart';
 import '../../domain/enquiry_prefill.dart';
 import '../../domain/event_functions.dart';
 import '../widgets/approved_date_clash_prompt.dart';
+import '../widgets/confirm_booking_sheet.dart';
 import '../widgets/enquiry_form_customer_fields.dart';
 import '../widgets/enquiry_form_event_fields.dart';
 import '../widgets/enquiry_form_financial_fields.dart';
@@ -45,6 +47,7 @@ import '../widgets/form/enquiry_form_pipeline_fields.dart';
 import '../widgets/form/enquiry_location_field.dart';
 import '../widgets/form/event_function_card.dart';
 import '../widgets/lost_reason_sheet.dart';
+import '../widgets/reopen_enquiry.dart';
 import 'enquiry_details_screen.dart';
 
 part '../widgets/form/enquiry_form_persistence.dart';
@@ -93,6 +96,7 @@ class _EnquiryFormScreenState extends ConsumerState<EnquiryFormScreen>
     if (picked != null && picked != _selectedDate) {
       setState(() {
         _selectedDate = picked;
+        _dateUndecided = false;
       });
       final status = EnquiryStatus.fromValue(_selectedStatus);
       final isActive = !EnquiryStatus.isLost(_selectedStatus) && status != EnquiryStatus.completed;
@@ -100,13 +104,35 @@ class _EnquiryFormScreenState extends ConsumerState<EnquiryFormScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'This event date is in the past — an approved booking is marked Completed; '
-              'an open enquiry stays open and is flagged for follow-up.',
+              'This date has passed. An approved booking will be marked Completed; '
+              'an open enquiry will be closed.',
             ),
           ),
         );
       }
     }
+  }
+
+  void _setDateUndecided(bool value) {
+    setState(() {
+      _dateUndecided = value;
+      if (value) _selectedDate = null;
+    });
+  }
+
+  Future<void> _selectCallBackDate() async {
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    final current = _callBackOn;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current == null || current.isBefore(tomorrow) ? tomorrow : current,
+      firstDate: tomorrow,
+      lastDate: tomorrow.add(const Duration(days: 365)),
+      helpText: 'Call back on',
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _callBackOn = DateTime(picked.year, picked.month, picked.day, 9));
   }
 
   Future<void> _pickImages() async {
@@ -215,15 +241,14 @@ class _EnquiryFormScreenState extends ConsumerState<EnquiryFormScreen>
         nameController: _nameController,
         phoneController: _phoneController,
         emailController: _emailController,
+        whatsappController: _whatsappController,
         locationController: _locationController,
         locationPlace: _locationPlace,
         onLocationPlaceChanged: (place) => setState(() => _locationPlace = place),
         // Approving in this save needs the area, not just "Bangalore". Already-approved
         // enquiries can still be edited (they show a "Location pending" chip instead).
         requireKnownLocation:
-            widget.mode == 'edit' &&
-            EnquiryStatus.isApproved(_selectedStatus) &&
-            !EnquiryStatus.isApproved(_initialStatus),
+            EnquiryStatus.isApproved(_selectedStatus) && !EnquiryStatus.isApproved(_initialStatus),
         phoneFooter: _customerMatchCards(),
         // Multi-function booking: each function card has its own location.
         showLocation: !_functionsMode,
@@ -231,6 +256,8 @@ class _EnquiryFormScreenState extends ConsumerState<EnquiryFormScreen>
       EnquiryFormEventFields(
         selectedDate: _selectedDate,
         onSelectDate: _selectDate,
+        dateUndecided: _dateUndecided,
+        onDateUndecidedChanged: _setDateUndecided,
         selectedEventType: _selectedEventType,
         onEventTypeChanged: (value) => setState(() => _selectedEventType = value),
         guestCountController: _guestCountController,
@@ -251,20 +278,22 @@ class _EnquiryFormScreenState extends ConsumerState<EnquiryFormScreen>
           if (value != null) setState(() => _selectedSource = value);
         },
         showLeadSource: true,
-        // Staff create/edit: status stays New on create; edit uses status control
-        // elsewhere. Admin edit shows the picker.
-        showStatus: widget.mode == 'edit' && isAdmin,
+        // Staff change status from the enquiry itself once it exists.
+        showStatus: !_isEdit || isAdmin,
+        // New by default: a lead is often entered by one person for another to call.
+        newEnquiryStatuses: _isEdit
+            ? null
+            : [
+                EnquiryStatus.newEnquiry,
+                EnquiryStatus.inTalks,
+                if (isAdmin) EnquiryStatus.approved,
+              ],
+        callBackOn: _callBackOn,
+        onSelectCallBack: _isEdit || EnquiryStatus.isApproved(_selectedStatus)
+            ? null
+            : _selectCallBackDate,
+        onClearCallBack: () => setState(() => _callBackOn = null),
       ),
-      if (widget.mode == 'create') ...[
-        const SizedBox(height: kEnquiryFieldGap),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Already spoke to the customer'),
-          subtitle: const Text('Logs a call contact; status stays New'),
-          value: _alreadySpokeToCustomer,
-          onChanged: (value) => setState(() => _alreadySpokeToCustomer = value),
-        ),
-      ],
       if (isAdmin)
         EnquiryFormFinancialFields(
           totalCostController: _totalCostController,

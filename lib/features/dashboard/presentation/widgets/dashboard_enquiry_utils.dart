@@ -280,7 +280,8 @@ bool isFollowUpDue(Map<String, dynamic> enquiryData, DateTime now, {bool include
   if (!isOutsideQuietWindow(enquiryData, now)) return false;
 
   final upcoming = earliestUpcomingFollowUpDay(enquiryData, now);
-  if (upcoming == null) return false;
+  // No date decided yet (past dates returned above): the weekly cadence.
+  if (upcoming == null) return _isFarOffFollowUpDue(enquiryData, now);
   final days = upcoming.difference(_istCalendarDay(now)).inDays;
   if (days >= 0 && days <= kFollowUpWindowDays) return true;
   if (days > kFollowUpWindowDays) return _isFarOffFollowUpDue(enquiryData, now);
@@ -333,9 +334,9 @@ bool isFollowUpPushDue(Map<String, dynamic> enquiryData, DateTime now) {
   if (isPreEventConfirmDue(enquiryData, now)) return true;
   if (_isOpenCallbackReached(enquiryData, now)) return true;
   final upcoming = earliestUpcomingFollowUpDay(enquiryData, now);
-  if (upcoming == null) return false;
-  final daysUntil = upcoming.difference(_istCalendarDay(now)).inDays;
-  if (daysUntil <= kFollowUpWindowDays) return true;
+  if (upcoming != null && upcoming.difference(_istCalendarDay(now)).inDays <= kFollowUpWindowDays) {
+    return true;
+  }
   final since = daysSinceFollowUpTouch(enquiryData, now);
   return since != null && since >= kFollowUpFarCadenceDays && since % kFollowUpFarCadenceDays == 0;
 }

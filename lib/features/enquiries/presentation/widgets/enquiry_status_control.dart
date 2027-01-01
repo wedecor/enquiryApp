@@ -10,13 +10,13 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../../../services/dropdown_lookup.dart';
 import '../../../../shared/widgets/confirmation_dialog.dart';
-import '../../../dashboard/presentation/widgets/dashboard_enquiry_utils.dart';
 import '../../data/enquiry_repository.dart';
 import '../../domain/event_functions.dart';
 import 'approved_date_clash_prompt.dart';
 import 'confirm_booking_sheet.dart';
 import 'enquiry_status_parts.dart';
 import 'lost_reason_sheet.dart';
+import 'reopen_enquiry.dart';
 
 /// How [EnquiryStatusControl] presents the available statuses.
 enum EnquiryStatusLayout {
@@ -25,6 +25,32 @@ enum EnquiryStatusLayout {
 
   /// Full list of glass options with a gold selection, for sheets.
   list,
+
+  /// Plain rows for the long-press sheet: the likely next statuses, the rest
+  /// behind "Other status".
+  rows,
+}
+
+/// Statuses listed up front in [EnquiryStatusLayout.rows] for an enquiry that is
+/// [current]; the others sit behind "Other status".
+Set<String> primaryStatusValues(String? current) {
+  final status = EnquiryStatus.fromValue(current);
+  final open = {
+    EnquiryStatus.newEnquiry.value,
+    EnquiryStatus.inTalks.value,
+    EnquiryStatus.approved.value,
+    EnquiryStatus.notInterested.value,
+  };
+  return switch (status) {
+    EnquiryStatus.approved => {
+      EnquiryStatus.inTalks.value,
+      EnquiryStatus.approved.value,
+      EnquiryStatus.completed.value,
+      EnquiryStatus.cancelled.value,
+    },
+    EnquiryStatus.completed => {EnquiryStatus.approved.value, EnquiryStatus.completed.value},
+    _ => {...open, ?status?.value},
+  };
 }
 
 /// Status picker with role-based transition guards for enquiry details.
@@ -59,6 +85,7 @@ class EnquiryStatusControl extends ConsumerStatefulWidget {
 class _EnquiryStatusControlState extends ConsumerState<EnquiryStatusControl> {
   String? _selectedStatus;
   bool _isUpdatingStatus = false;
+  bool _showAllStatuses = false;
 
   // Created once, not on every rebuild (avoids resubscribing to the dropdown items).
   late final Stream<QuerySnapshot> _statusItems = ref
@@ -73,15 +100,6 @@ class _EnquiryStatusControlState extends ConsumerState<EnquiryStatusControl> {
         oldWidget.enquiryId != widget.enquiryId) {
       _selectedStatus = null;
     }
-  }
-
-  /// True when reopening a lost enquiry whose event date has already passed —
-  /// an approved booking would be auto-completed; an open one is flagged for follow-up.
-  bool _isReopeningPastEvent(String fromStatus, String toStatus) {
-    if (!EnquiryStatus.isLost(fromStatus) || EnquiryStatus.isLost(toStatus)) return false;
-    final eventDate = parseEnquiryDateTime(widget.enquiryData['eventDate']);
-    if (eventDate == null) return false;
-    return eventDayOffset(eventDate, DateTime.now()) < 0;
   }
 
   @override
@@ -139,11 +157,13 @@ class _EnquiryStatusControlState extends ConsumerState<EnquiryStatusControl> {
 
         return Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: widget.layout == EnquiryStatusLayout.list
-              ? CrossAxisAlignment.stretch
-              : CrossAxisAlignment.start,
+          crossAxisAlignment: widget.layout == EnquiryStatusLayout.compact
+              ? CrossAxisAlignment.start
+              : CrossAxisAlignment.stretch,
           children: [
-            if (widget.layout == EnquiryStatusLayout.list)
+            if (widget.layout == EnquiryStatusLayout.rows)
+              ..._rows(nextOptions, currentStatus, enabled ? rawCurrent : null)
+            else if (widget.layout == EnquiryStatusLayout.list)
               for (final status in nextOptions)
                 Padding(
                   padding: AppSpacing.bottom(AppTokens.space2),
@@ -196,7 +216,7 @@ class _EnquiryStatusControlState extends ConsumerState<EnquiryStatusControl> {
                   ],
                 ],
               ),
-            if (_isUpdatingStatus && widget.layout == EnquiryStatusLayout.list)
+            if (_isUpdatingStatus && widget.layout != EnquiryStatusLayout.compact)
               const LinearProgressIndicator(minHeight: 2),
             if (!widget.isAdmin && !widget.isAssignee) ...[
               const SizedBox(height: AppTokens.space1 + 2),
@@ -209,6 +229,51 @@ class _EnquiryStatusControlState extends ConsumerState<EnquiryStatusControl> {
         );
       },
     );
+  }
+
+  /// [rawCurrent] is null while a change can't be made.
+  List<Widget> _rows(List<Map<String, String>> options, String currentStatus, String? rawCurrent) {
+    final primary = primaryStatusValues(currentStatus);
+    bool isPrimary(Map<String, String> s) => primary.contains(s['value']);
+    Widget row(Map<String, String> status) => EnquiryStatusRow(
+      key: ValueKey('status-row-${status['value']}'),
+      label: status['label'] ?? status['value'] ?? '',
+      color: statusColorFor(context, status['value']),
+      selected: (status['value'] ?? '') == currentStatus,
+      onTap: rawCurrent == null ? null : () => _handleStatusChange(status['value'], rawCurrent),
+    );
+    final rest = options.where((s) => !isPrimary(s)).toList();
+    return [
+      for (final status in options.where(isPrimary)) row(status),
+      if (rest.isNotEmpty && !_showAllStatuses)
+        InkWell(
+          onTap: () => setState(() => _showAllStatuses = true),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: AppTokens.minTapTarget),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: AppSurfaces.of(context).microBorder)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Other status',
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.expand_more_rounded,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
+        ),
+      if (_showAllStatuses)
+        for (final status in rest) row(status),
+    ];
   }
 
   Future<void> _handleStatusChange(String? value, String currentStatusValue) async {
@@ -234,18 +299,21 @@ class _EnquiryStatusControlState extends ConsumerState<EnquiryStatusControl> {
     final oldStatusLabel = lookup.labelForStatus(currentStatusValue);
 
     if (!mounted) return;
-    if (_isReopeningPastEvent(currentStatusValue, value)) {
-      final proceed = await ConfirmationDialog.show(
-        context: context,
-        title: 'Event date has passed',
-        message:
-            'Event date has passed. If it is approved it will be marked Completed; if it stays '
-            'open it will be flagged for follow-up. Update the date if the event moved. Continue?',
-        confirmText: 'Continue',
-        cancelText: 'Cancel',
-        icon: Icons.event_busy_outlined,
-      );
-      if (!proceed || !mounted) return;
+    // Reopening after the event date would only be closed again by the daily job, so a
+    // new date is part of reopening. List rows can hold partial data: read it again.
+    Map<String, Object?>? dateFields;
+    if (isReopening(currentStatusValue, value)) {
+      var data = widget.enquiryData;
+      try {
+        data = await ref.read(firestoreServiceProvider).getEnquiry(widget.enquiryId) ?? data;
+      } catch (_) {
+        // Fall back to the data we have.
+      }
+      if (!mounted) return;
+      if (isEventOver(data, DateTime.now())) {
+        dateFields = await promptReopenDate(context, data);
+        if (dateFields == null || !mounted) return;
+      }
     }
     final approving =
         EnquiryStatus.isApproved(value) && !EnquiryStatus.isApproved(currentStatusValue);
@@ -286,7 +354,7 @@ class _EnquiryStatusControlState extends ConsumerState<EnquiryStatusControl> {
         }
         if (!mounted) return;
       }
-      final functionDays = functionDaysOf(clashData);
+      final functionDays = functionDaysOf({...clashData, ...?dateFields});
       if (functionDays.isNotEmpty) {
         setState(() => _isUpdatingStatus = true);
         final decision = await approvedDateClashDecision(
@@ -311,8 +379,12 @@ class _EnquiryStatusControlState extends ConsumerState<EnquiryStatusControl> {
     final bool confirmed;
     if (EnquiryStatus.isLost(value)) {
       confirmed = lostPrompt.proceed;
-    } else if (clashWarningAccepted || bookingSheetConfirmed) {
-      // "Approve anyway" / the Confirm booking sheet already confirmed this change.
+    } else if (clashWarningAccepted ||
+        bookingSheetConfirmed ||
+        dateFields != null ||
+        EnquiryStatus.fromValue(value) == EnquiryStatus.newEnquiry ||
+        EnquiryStatus.isInTalks(value)) {
+      // Already confirmed by a sheet, or a New / In Talks move that is one tap to undo.
       confirmed = true;
     } else {
       confirmed = await ConfirmationDialog.show(
@@ -351,7 +423,7 @@ class _EnquiryStatusControlState extends ConsumerState<EnquiryStatusControl> {
             nextStatus: value,
             userId: userId,
             lostReason: lostPrompt.choice,
-            extraFields: bookingFields,
+            extraFields: dateFields == null ? bookingFields : {...dateFields, ...?bookingFields},
           );
 
       if (mounted) {

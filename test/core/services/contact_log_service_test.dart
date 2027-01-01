@@ -184,4 +184,38 @@ void main() {
       expect(fields.containsKey('updatedAt'), isTrue);
     });
   });
+
+  group('unanswered call', () {
+    test('does not count as contact and does not promote, but claims the lead', () {
+      final fields = ContactLogService.contactUpdateFields(const {}, type: ContactType.noAnswer);
+      expect(fields.keys, ['updatedAt']);
+      expect(
+        ContactLogService.statusPromotionFields(
+          const {'statusValue': 'new'},
+          type: ContactType.noAnswer,
+          uid: 'u1',
+        ),
+        isEmpty,
+      );
+      expect(
+        ContactLogService.shouldAutoAssign(const {
+          'statusValue': 'new',
+        }, type: ContactType.noAnswer),
+        isTrue,
+      );
+    });
+
+    test('speaking to them closes only the callback an unanswered call had set', () {
+      final auto = {'followUpDueAt': 'set', 'followUpNote': kNoAnswerCallbackNote};
+      Map<String, Object?> cleared(Map<String, dynamic> data, ContactType type) =>
+          ContactLogService.clearNoAnswerCallbackFields(data, type: type, uid: 'u1');
+      expect(cleared(auto, ContactType.call).containsKey('followUpDueAt'), isTrue);
+      expect(cleared(auto, ContactType.call)['followUpDueAt'], isNull);
+      expect(cleared(auto, ContactType.whatsapp), isEmpty);
+      expect(
+        cleared({'followUpDueAt': 'set', 'followUpNote': 'After Eid'}, ContactType.call),
+        isEmpty,
+      );
+    });
+  });
 }

@@ -60,6 +60,7 @@ class DashboardTodaySection extends ConsumerWidget {
     int staleNew = 0;
     int pendingReminders = 0;
     int eventsThisWeek = 0;
+    int undecidedThisWeek = 0;
     final perDay = List<double>.filled(7, 0);
 
     DateTime? nearestEventDate;
@@ -84,6 +85,11 @@ class DashboardTodaySection extends ConsumerWidget {
       for (final day in days) {
         final dayOffset = eventDayOffset(day, now);
         if (dayOffset < 0 || dayOffset >= 7) continue;
+        // Only booked events count; New / In Talks are mentioned beside them.
+        if (status?.category != StatusCategory.won) {
+          undecidedThisWeek++;
+          continue;
+        }
         eventsThisWeek++;
         perDay[dayOffset]++;
         if (nearestEventDate == null || day.isBefore(nearestEventDate)) {
@@ -106,6 +112,10 @@ class DashboardTodaySection extends ConsumerWidget {
       }
     }
 
+    if (undecidedThisWeek > 0) {
+      thisWeekSublabel = [?thisWeekSublabel, '$undecidedThisWeek undecided'].join(' · ');
+    }
+
     return DashboardMetricCluster(
       hero: DashboardMetric(
         bucket: 'this_week',
@@ -113,7 +123,7 @@ class DashboardTodaySection extends ConsumerWidget {
         value: eventsThisWeek,
         note: thisWeekSublabel,
       ),
-      heroUnit: eventsThisWeek == 1 ? 'event' : 'events',
+      heroUnit: eventsThisWeek == 1 ? 'booked event' : 'booked events',
       heroSeries: perDay,
       first: DashboardMetric(
         bucket: 'new',

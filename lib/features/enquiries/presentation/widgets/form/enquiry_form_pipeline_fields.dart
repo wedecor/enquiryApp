@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
+import '../../../../../core/constants/status_vocabulary.dart';
 import '../../../../../core/logging/logger.dart';
 import '../../../../../core/providers/role_provider.dart';
+import '../../../../../core/theme/tokens.dart';
 import '../../../../../shared/models/user_model.dart';
 import '../../../../../shared/widgets/status_dropdown.dart';
 import '../enquiry_form_section.dart';
@@ -23,6 +26,10 @@ class EnquiryFormPipelineFields extends ConsumerWidget {
     this.onSourceChanged,
     this.showLeadSource = false,
     this.showStatus = true,
+    this.newEnquiryStatuses,
+    this.callBackOn,
+    this.onSelectCallBack,
+    this.onClearCallBack,
   });
 
   final String? selectedStatus;
@@ -39,6 +46,21 @@ class EnquiryFormPipelineFields extends ConsumerWidget {
   final bool showLeadSource;
   final bool showStatus;
 
+  /// Create mode: the few statuses a new enquiry can start in (null = every status).
+  final List<EnquiryStatus>? newEnquiryStatuses;
+
+  /// Create mode: optional callback date; hidden when [onSelectCallBack] is null.
+  final DateTime? callBackOn;
+  final VoidCallback? onSelectCallBack;
+  final VoidCallback? onClearCallBack;
+
+  String? get _statusHint => switch (EnquiryStatus.fromValue(selectedStatus)) {
+    EnquiryStatus.newEnquiry => 'Nobody has spoken to them yet',
+    EnquiryStatus.inTalks => 'You already spoke to them — today is saved as the first contact',
+    EnquiryStatus.approved => 'You confirm the location and amount after saving',
+    _ => null,
+  };
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final roleAsync = ref.watch(roleProvider);
@@ -47,7 +69,25 @@ class EnquiryFormPipelineFields extends ConsumerWidget {
       eyebrow: 'Pipeline',
       title: 'Lead & Assignment',
       children: [
-        if (showStatus) ...[
+        if (showStatus && newEnquiryStatuses != null) ...[
+          DropdownButtonFormField<String>(
+            key: const ValueKey('newEnquiryStatus'),
+            initialValue: selectedStatus,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: 'Status',
+              prefixIcon: const Icon(Icons.flag_outlined),
+              helperText: _statusHint,
+              helperMaxLines: 2,
+            ),
+            items: [
+              for (final status in newEnquiryStatuses!)
+                DropdownMenuItem(value: status.value, child: Text(status.label)),
+            ],
+            onChanged: onStatusChanged,
+          ),
+          const SizedBox(height: kEnquiryFieldGap),
+        ] else if (showStatus) ...[
           StatusDropdown(
             collectionName: 'statuses',
             value: selectedStatus,
@@ -100,6 +140,31 @@ class EnquiryFormPipelineFields extends ConsumerWidget {
               }
               return null;
             },
+          ),
+          const SizedBox(height: kEnquiryFieldGap),
+        ],
+        if (onSelectCallBack != null) ...[
+          InkWell(
+            onTap: onSelectCallBack,
+            borderRadius: AppRadius.medium,
+            child: InputDecorator(
+              isEmpty: callBackOn == null,
+              decoration: InputDecoration(
+                labelText: 'Call back on (optional)',
+                prefixIcon: const Icon(Icons.phone_callback_outlined),
+                suffixIcon: callBackOn == null
+                    ? const Icon(Icons.expand_more_rounded)
+                    : IconButton(
+                        tooltip: 'Clear',
+                        onPressed: onClearCallBack,
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+              ),
+              child: Text(
+                callBackOn == null ? '' : DateFormat('EEE, d MMM yyyy').format(callBackOn!),
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+            ),
           ),
           const SizedBox(height: kEnquiryFieldGap),
         ],

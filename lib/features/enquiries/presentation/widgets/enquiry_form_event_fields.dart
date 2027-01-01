@@ -15,6 +15,8 @@ class EnquiryFormEventFields extends StatelessWidget {
     super.key,
     required this.selectedDate,
     required this.onSelectDate,
+    this.dateUndecided = false,
+    this.onDateUndecidedChanged,
     required this.selectedEventType,
     required this.onEventTypeChanged,
     required this.guestCountController,
@@ -25,6 +27,10 @@ class EnquiryFormEventFields extends StatelessWidget {
 
   final DateTime? selectedDate;
   final VoidCallback onSelectDate;
+
+  /// The customer hasn't fixed a date; saved without one.
+  final bool dateUndecided;
+  final ValueChanged<bool>? onDateUndecidedChanged;
   final String? selectedEventType;
   final ValueChanged<String?> onEventTypeChanged;
   final TextEditingController guestCountController;
@@ -82,20 +88,31 @@ class EnquiryFormEventFields extends StatelessWidget {
       borderRadius: AppRadius.medium,
       pressedScale: 0.98,
       child: InputDecorator(
-        isEmpty: selectedDate == null,
+        isEmpty: selectedDate == null && !dateUndecided,
         decoration: const InputDecoration(
           labelText: 'Event Date *',
           prefixIcon: Icon(Icons.calendar_today_outlined),
           suffixIcon: Icon(Icons.expand_more_rounded),
         ),
         child: Text(
-          selectedDate == null ? '' : DateFormat('EEE, d MMM yyyy').format(selectedDate!),
+          selectedDate != null
+              ? DateFormat('EEE, d MMM yyyy').format(selectedDate!)
+              : (dateUndecided ? 'Not decided yet' : ''),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.bodyLarge,
         ),
       ),
     ),
+    if (onDateUndecidedChanged != null)
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+        controlAffinity: ListTileControlAffinity.leading,
+        title: const Text('Date not decided yet'),
+        value: dateUndecided,
+        onChanged: (value) => onDateUndecidedChanged!(value ?? false),
+      ),
     const SizedBox(height: kEnquiryFieldGap),
     StatusDropdown(
       collectionName: 'event_types',

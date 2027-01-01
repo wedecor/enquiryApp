@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../../../core/constants/status_vocabulary.dart';
 import '../../../../core/theme/tokens.dart';
@@ -7,6 +8,7 @@ import '../../../../core/utils/enquiry_fields.dart';
 import '../../../../shared/models/user_model.dart';
 import '../../../../shared/widgets/enquiry_history_widget.dart';
 import '../../../../ui/primitives/primitives.dart';
+import '../../../reengagement/domain/enquiry_occasion.dart';
 import '../../../reengagement/presentation/widgets/yearly_reminder_card.dart';
 import '../../data/customer_lookup_service.dart';
 import '../../domain/enquiry_images.dart';
@@ -143,12 +145,13 @@ class EnquiryDetailsBody extends StatelessWidget {
       if (EnquiryStatus.fromValue(enquiryData['statusValue'] as String?) ==
           EnquiryStatus.completed) ...[
         ReviewReceivedCard(enquiryId: enquiryId, enquiryData: enquiryData),
+      ],
+      if (_showsYearlyReminder)
         YearlyReminderCard(
           enquiryId: enquiryId,
           enquiryData: enquiryData,
           isAdmin: userRole == UserRole.admin,
         ),
-      ],
       _AsymmetricPair(
         major: CustomerInfoSection(
           customerPhone: enquiryData['customerPhone'] as String?,
@@ -272,11 +275,17 @@ class EnquiryDetailsBody extends StatelessWidget {
     return '${d.day}/${d.month}/${d.year}';
   }
 
+  /// Completed events, and any other enquiry the server already reminds about (a lost
+  /// lead still has a wedding date), so the switch is reachable wherever it applies.
+  bool get _showsYearlyReminder {
+    final status = EnquiryStatus.fromValue(enquiryData['statusValue'] as String?);
+    if (status == EnquiryStatus.completed) return true;
+    return status != EnquiryStatus.cancelled && EnquiryOccasion.fromEnquiry(enquiryData).stamped;
+  }
+
   String _formatTimestamp(dynamic timestamp) {
     if (timestamp == null) return 'N/A';
-    if (timestamp is Timestamp) {
-      return '${timestamp.toDate().day}/${timestamp.toDate().month}/${timestamp.toDate().year} ${timestamp.toDate().hour}:${timestamp.toDate().minute}';
-    }
+    if (timestamp is Timestamp) return DateFormat('d MMM yyyy, h:mm a').format(timestamp.toDate());
     return timestamp.toString();
   }
 }

@@ -37,7 +37,7 @@ describe("planEnquiryNotifications (pure)", () => {
     assert.equal(out[0].body, "New enquiry from Priya Sharma for Birthday");
   });
 
-  it("created by staff: admins get New enquiry by <name>", () => {
+  it("created by staff: admins see the customer and who added it", () => {
     const out = planEnquiryNotifications({
       event: "created",
       actorUid: "staff1",
@@ -51,7 +51,7 @@ describe("planEnquiryNotifications (pure)", () => {
       notifyAssignee: true,
     });
     assert.deepEqual(out.map((n) => n.uid).sort(), ["admin1", "admin2"]);
-    assert.equal(out[0].body, "New enquiry by Staff One");
+    assert.equal(out[0].body, "Priya Sharma (Birthday), added by Staff One");
   });
 
   it("status_changed by staff: admins + no self push; text built from stored status", () => {

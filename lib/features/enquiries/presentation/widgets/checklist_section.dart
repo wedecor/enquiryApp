@@ -32,8 +32,7 @@ class ChecklistSection extends ConsumerStatefulWidget {
 }
 
 class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
-  bool _prefillAttempted = false;
-  bool _prefilling = false;
+  bool _starting = false;
 
   bool get _isBooking {
     final s = EnquiryStatus.fromValue(widget.enquiryData['statusValue'] as String?);
@@ -48,22 +47,32 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
 
   String? get _uid => FirebaseAuth.instance.currentUser?.uid;
 
-  Future<void> _maybePrefill() async {
-    if (_prefillAttempted || !widget.canEdit || _prefilling) return;
-    _prefillAttempted = true;
+  /// Starts an empty list from this event type's template (or the default one).
+  Future<void> _useTemplate() async {
     final uid = _uid;
-    if (uid == null) return;
-    setState(() => _prefilling = true);
+    if (uid == null || !widget.canEdit || _starting) return;
+    setState(() => _starting = true);
+    final messenger = ScaffoldMessenger.of(context);
     try {
       final templateItems = await ref
           .read(checklistTemplatesRepositoryProvider)
           .resolveItems(_eventTypeValue);
-      if (templateItems.isEmpty) return;
-      await ref
-          .read(checklistRepositoryProvider)
-          .startFromTemplate(enquiryId: widget.enquiryId, templateItems: templateItems, uid: uid);
+      final added = templateItems.isEmpty
+          ? 0
+          : await ref
+                .read(checklistRepositoryProvider)
+                .startFromTemplate(
+                  enquiryId: widget.enquiryId,
+                  templateItems: templateItems,
+                  uid: uid,
+                );
+      if (added == 0) {
+        messenger.showSnackBar(const SnackBar(content: Text('No item template yet')));
+      }
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('Could not add the template items')));
     } finally {
-      if (mounted) setState(() => _prefilling = false);
+      if (mounted) setState(() => _starting = false);
     }
   }
 
@@ -237,9 +246,6 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
         children: [Text('Could not load items: $e')],
       ),
       data: (items) {
-        if (items.isEmpty && widget.canEdit && !_prefillAttempted) {
-          WidgetsBinding.instance.addPostFrameCallback((_) => _maybePrefill());
-        }
         final theme = Theme.of(context);
         return EnquiryDetailSection(
           eyebrow: 'Ops',
@@ -262,14 +268,31 @@ class _ChecklistSectionState extends ConsumerState<ChecklistSection> {
                 )
               : null,
           children: [
-            if (_prefilling)
+            if (_starting)
               const Padding(
                 padding: EdgeInsets.only(bottom: AppTokens.space3),
                 child: LinearProgressIndicator(),
               ),
-            if (items.isEmpty)
-              Text('Add the items needed for this event', style: theme.textTheme.bodyMedium)
-            else ...[
+            if (items.isEmpty) ...[
+              Text('Add the items needed for this event', style: theme.textTheme.bodyMedium),
+              if (widget.canEdit) ...[
+                const SizedBox(height: AppTokens.space2),
+                Wrap(
+                  spacing: AppTokens.space2,
+                  runSpacing: AppTokens.space2,
+                  children: [
+                    OutlinedButton(
+                      onPressed: () => _addOrEditItem(items),
+                      child: const Text('Add item'),
+                    ),
+                    OutlinedButton(
+                      onPressed: _starting ? null : _useTemplate,
+                      child: const Text('Use template'),
+                    ),
+                  ],
+                ),
+              ],
+            ] else ...[
               if (widget.canEdit)
                 ReorderableListView.builder(
                   shrinkWrap: true,

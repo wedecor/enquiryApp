@@ -15,7 +15,7 @@
  * Mirrors lib/features/enquiries/domain/follow_up.dart for the client view.
  */
 
-import { eventFunctionsOf } from "./eventFunctions";
+import { eventFunctionsOf, istDayKey } from "./eventFunctions";
 import { IST_OFFSET_MS, istDayStart } from "./istTime";
 import { CanonicalStatus, canonicalStatus } from "./statusVocabulary";
 
@@ -397,7 +397,7 @@ export type FollowUpDueOptions = {
 /**
  * Approved booking due for a "Confirm timing & venue" call when the first
  * function is 1 or 2 IST days away. Skipped when approved less than 2 days
- * before the event. One push max is enforced via `preEventConfirmNotifiedAt`.
+ * before the event. One push per event date: see [isPreEventConfirmNotified].
  */
 export function isPreEventConfirmDue(data: Record<string, unknown>, now: Date): boolean {
   if (data.mergedInto) return false;
@@ -447,7 +447,8 @@ export function isFollowUpDue(
   if (!isOutsideQuietWindow(data, now)) return false;
 
   const upcoming = earliestUpcomingFunctionDate(data, now);
-  if (!upcoming) return false;
+  // No date decided yet (past dates returned above): the weekly cadence.
+  if (!upcoming) return isFarOffFollowUpDue(data, now);
   const days = Math.round((istDayStart(upcoming).getTime() - istDayStart(now).getTime()) / DAY_MS);
   if (days >= 0 && days <= FOLLOW_UP_WINDOW_DAYS) return true;
   if (days > FOLLOW_UP_WINDOW_DAYS) return isFarOffFollowUpDue(data, now);
@@ -503,10 +504,25 @@ export function isFollowUpPushDue(data: Record<string, unknown>, now: Date): boo
   if (isPreEventConfirmDue(data, now)) return true;
   if (isOpenCallbackReached(data, now)) return true;
   const daysUntil = daysUntilFollowUpEvent(data, now);
-  if (daysUntil == null) return false;
-  if (daysUntil <= FOLLOW_UP_WINDOW_DAYS) return true;
+  if (daysUntil != null && daysUntil <= FOLLOW_UP_WINDOW_DAYS) return true;
   const since = daysSinceFollowUpTouch(data, now);
   return since != null && since >= FOLLOW_UP_FAR_CADENCE_DAYS && since % FOLLOW_UP_FAR_CADENCE_DAYS === 0;
+}
+
+/**
+ * The confirm push for THIS event date already went out. A stamp from before the event
+ * moved to a later date doesn't count, so the new date gets its own reminder.
+ */
+export function isPreEventConfirmNotified(data: Record<string, unknown>, eventDate: Date): boolean {
+  const notifiedAt = toDate(data.preEventConfirmNotifiedAt);
+  if (!notifiedAt) return false;
+  const daysBefore = Math.round((istDayStart(eventDate).getTime() - istDayStart(notifiedAt).getTime()) / DAY_MS);
+  return daysBefore >= 0 && daysBefore <= PRE_EVENT_CONFIRM_MAX_DAYS;
+}
+
+/** `pec_{enquiryId}_{yyyy-mm-dd}` (IST event day) — one push per event date. */
+export function preEventConfirmNotificationId(enquiryId: string, eventDate: Date): string {
+  return `pec_${enquiryId}_${istDayKey(eventDate)}`;
 }
 
 /** Push copy for the pre-event confirm task. */
@@ -549,8 +565,9 @@ export function followUpNotificationId(enquiryId: string, now: Date): string {
 export function followUpNotificationContent(
   enquiryId: string,
   data: Record<string, unknown>,
-  daysUntil: number,
-  eventDate?: Date,
+  /** Null = no event date decided yet. */
+  daysUntil: number | null,
+  eventDate?: Date | null,
 ): { title: string; body: string; type: string; data: Record<string, string> } {
   const customer = str(data.customerName) ?? "Customer";
   const typeLabel = eventTypeLabelOf(data);
@@ -572,7 +589,9 @@ export function followUpNotificationContent(
     };
   }
   const title =
-    daysUntil === 0
+    daysUntil === null
+      ? "Follow up: date not decided"
+      : daysUntil === 0
       ? "Follow up: event today"
       : daysUntil === 1
         ? "Follow up: event tomorrow"

@@ -195,60 +195,88 @@ void main() {
         },
       );
 
-      test(
-        'createEnquiry with alreadySpokeToCustomer writes parent + contacts call in one batch',
-        () async {
-          final fakeDb = FakeFirebaseFirestore();
-          final service = FirestoreService(firestore: fakeDb);
-          const staffUid = 'staff-spoke-1';
-          final id = service.newEnquiryId();
+      test('createEnquiry as In Talks stamps the contact and the stage in one batch', () async {
+        final fakeDb = FakeFirebaseFirestore();
+        final service = FirestoreService(firestore: fakeDb);
+        const staffUid = 'staff-spoke-1';
+        final id = service.newEnquiryId();
 
-          final createdId = await service.createEnquiry(
-            enquiryId: id,
-            customerName: 'Walk-in',
-            customerEmail: '',
-            customerPhone: '9876543210',
-            eventType: 'wedding',
-            eventDate: DateTime(2027, 3, 1),
-            eventLocation: 'Bangalore',
-            guestCount: 0,
-            budgetRange: '',
-            description: '',
-            createdBy: staffUid,
-            assignedTo: staffUid,
-            priority: 'medium',
-            source: 'walk_in',
-            alreadySpokeToCustomer: true,
-          );
+        final createdId = await service.createEnquiry(
+          enquiryId: id,
+          customerName: 'Walk-in',
+          customerEmail: '',
+          customerPhone: '9876543210',
+          eventType: 'wedding',
+          eventDate: DateTime(2027, 3, 1),
+          eventLocation: 'Bangalore',
+          guestCount: 0,
+          budgetRange: '',
+          description: '',
+          createdBy: staffUid,
+          assignedTo: staffUid,
+          priority: 'medium',
+          source: 'walk_in',
+          statusValue: 'in_talks',
+        );
 
-          expect(createdId, id);
-          final parent = await fakeDb.collection('enquiries').doc(id).get();
-          expect(parent.exists, isTrue);
-          final data = parent.data()!;
-          expect(data['statusValue'], 'new');
-          expect(data['assignedTo'], staffUid);
-          expect(data['createdBy'], staffUid);
-          expect(data['contactCount'], 1);
-          expect(data['firstContactAt'], isNotNull);
-          expect(data['lastContactAt'], isNotNull);
-          expect(data['firstContactEstimated'], isFalse);
-          expect(data.containsKey('totalCost'), isFalse);
+        expect(createdId, id);
+        final parent = await fakeDb.collection('enquiries').doc(id).get();
+        expect(parent.exists, isTrue);
+        final data = parent.data()!;
+        expect(data['statusValue'], 'in_talks');
+        expect(data['inTalksAt'], isNotNull);
+        expect(data['statusUpdatedBy'], staffUid);
+        expect(data['assignedTo'], staffUid);
+        expect(data['createdBy'], staffUid);
+        expect(data['contactCount'], 1);
+        expect(data['firstContactAt'], isNotNull);
+        expect(data['lastContactAt'], isNotNull);
+        expect(data['firstContactEstimated'], isFalse);
+        expect(data.containsKey('totalCost'), isFalse);
 
-          final contacts = await fakeDb
-              .collection('enquiries')
-              .doc(id)
-              .collection('contacts')
-              .get();
-          expect(contacts.docs, hasLength(1));
-          final contact = contacts.docs.single.data();
-          expect(contact['type'], 'call');
-          expect(contact['by'], staffUid);
-          expect(contact['at'], isNotNull);
+        final contacts = await fakeDb.collection('enquiries').doc(id).collection('contacts').get();
+        expect(contacts.docs, hasLength(1));
+        final contact = contacts.docs.single.data();
+        expect(contact['type'], 'call');
+        expect(contact['by'], staffUid);
+        expect(contact['at'], isNotNull);
 
-          final fin = await EnquiryFinancials.ref(fakeDb, id).get();
-          expect(fin.exists, isFalse);
-        },
-      );
+        final fin = await EnquiryFinancials.ref(fakeDb, id).get();
+        expect(fin.exists, isFalse);
+      });
+
+      test('createEnquiry as New has no contact; no date and a callback are stored', () async {
+        final fakeDb = FakeFirebaseFirestore();
+        final service = FirestoreService(firestore: fakeDb);
+        final callBackAt = DateTime(2027, 1, 20, 9);
+        final id = await service.createEnquiry(
+          customerName: 'Walk-in',
+          customerEmail: '',
+          customerPhone: '9876543210',
+          eventType: 'wedding',
+          eventDate: null,
+          eventLocation: 'Bangalore',
+          guestCount: 0,
+          budgetRange: '',
+          description: '',
+          createdBy: 'admin-1',
+          assignedTo: 'staff-1',
+          priority: 'medium',
+          source: 'walk_in',
+          callBackAt: callBackAt,
+        );
+        final data = (await fakeDb.collection('enquiries').doc(id).get()).data()!;
+        expect(data['statusValue'], 'new');
+        expect(data['eventDate'], isNull);
+        expect(data.containsKey('firstContactAt'), isFalse);
+        expect(data.containsKey('inTalksAt'), isFalse);
+        expect((data['followUpDueAt'] as Timestamp).toDate(), callBackAt);
+        expect(data['followUpSeq'], 1);
+        expect(data['followUpReason'], 'callback');
+        expect(data['followUpScheduledBy'], 'admin-1');
+        final contacts = await fakeDb.collection('enquiries').doc(id).collection('contacts').get();
+        expect(contacts.docs, isEmpty);
+      });
 
       test('updateEnquiry sets updatedBy to the signed-in uid alongside updatedAt', () async {
         final fakeDb = FakeFirebaseFirestore();

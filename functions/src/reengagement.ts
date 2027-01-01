@@ -26,7 +26,7 @@ import { isActiveUserData, requireActiveAdmin } from "./auth";
 /** Firestore allows 500 writes per batch; leave headroom like autoExpireEnquiries. */
 const MAX_BATCH_WRITES = 450;
 /** Wishes go out a week ahead (a wish 30 days early reads as a sales nudge). */
-const DEFAULT_LEAD_DAYS = 7;
+const DEFAULT_LEAD_DAYS = 10;
 const MIN_LEAD_DAYS = 1;
 const MAX_LEAD_DAYS = 90;
 /**
@@ -193,7 +193,7 @@ function toReminderSource(doc: FirebaseFirestore.QueryDocumentSnapshot): Reminde
 
 /**
  * Daily at 09:00 IST: for every wish-eligible enquiry (past occasion date) whose
- * occasion falls within the next `leadDays` (default 7, `app_config/reengagement`), create one idempotent
+ * occasion falls within the next `leadDays` (default 10, `app_config/reengagement`), create one idempotent
  * `reminders/{phone}_{kind}_{year}` doc per customer and occasion kind, then send
  * ONE summary notification per recipient (assignee if active, else all active admins).
  */

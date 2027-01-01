@@ -9,14 +9,12 @@ import '../../../../core/logging/logger.dart';
 import '../../../../core/providers/audit_provider.dart';
 import '../../../../core/services/contact_log_service.dart';
 import '../../../../core/services/firestore_service.dart';
-
 import '../../../../core/services/review_request_service.dart';
 import '../../../../shared/widgets/confirmation_dialog.dart';
-import '../../../enquiries/data/enquiry_repository.dart';
+import '../../../admin/users/presentation/users_providers.dart';
 import '../../../enquiries/domain/enquiry.dart';
+import '../../../enquiries/presentation/customer_contact_actions.dart';
 import '../../../enquiries/presentation/screens/enquiry_details_screen.dart';
-
-import '../../../enquiries/presentation/widgets/lost_reason_sheet.dart';
 import '../../../enquiries/presentation/widgets/review_request_button.dart';
 import '../../../reengagement/presentation/occasion_card_share.dart';
 import '../../../reengagement/presentation/wish_card.dart';
@@ -32,11 +30,9 @@ mixin DashboardActionHandlers<T extends ConsumerStatefulWidget> on ConsumerState
     onCall: handleCall,
     onWhatsApp: handleWhatsApp,
     onReminderWhatsApp: handleReminderWhatsApp,
-    onUpdateStatus: showUpdateStatusSheet,
     onShare: shareEnquiry,
     onAddNote: showNotesSheet,
     onReviewRequest: handleReviewRequest,
-    onMarkNotInterested: markAsNotInterested,
   );
 
   Future<void> handleCall(String? phone, String customerName, String enquiryId) async {
@@ -45,12 +41,16 @@ mixin DashboardActionHandlers<T extends ConsumerStatefulWidget> on ConsumerState
       return;
     }
 
-    final launcher = ref.read(contactLauncherProvider);
-    final status = await launcher.callNumberWithAudit(phone, enquiryId: enquiryId);
+    final status = await CustomerContactActions.call(
+      context,
+      ref,
+      phone: phone,
+      customerName: customerName,
+      enquiryId: enquiryId,
+    );
 
     switch (status) {
       case ContactLaunchStatus.opened:
-        showSnack('Dialer opened for $customerName');
         break;
       case ContactLaunchStatus.invalidNumber:
         showSnack('Invalid phone number for $customerName');
@@ -70,37 +70,12 @@ mixin DashboardActionHandlers<T extends ConsumerStatefulWidget> on ConsumerState
       return;
     }
 
-    // Prefer first vs follow-up copy from the live enquiry doc when available.
-    Map<String, dynamic>? data;
-    String? eventTypeLabel;
-    DateTime? eventDate;
-    try {
-      final snap = await ref
-          .read(firestoreServiceProvider)
-          .firestore
-          .collection('enquiries')
-          .doc(enquiryId)
-          .get();
-      data = snap.data();
-      eventTypeLabel = (data?['eventTypeLabel'] as String?) ?? (data?['eventType'] as String?);
-      eventDate = parseEnquiryDateTime(data?['eventDate']);
-    } catch (_) {
-      data = null;
-    }
-    if (!mounted) return;
-
-    final config = ref.read(appGeneralConfigProvider).valueOrNull;
-    final status = await EnquiryWhatsApp.open(
-      launcher: ref.read(contactLauncherProvider),
+    final status = await CustomerContactActions.whatsApp(
+      context,
+      ref,
       phone: phone,
       customerName: customerName,
-      context: context,
       enquiryId: enquiryId,
-      eventTypeLabel: eventTypeLabel,
-      eventDate: eventDate,
-      firstContact: EnquiryWhatsApp.isFirstContactFrom(data),
-      websiteUrl: config?.websiteUrl,
-      instagramHandle: config?.instagramHandle,
     );
 
     switch (status) {
@@ -195,48 +170,26 @@ mixin DashboardActionHandlers<T extends ConsumerStatefulWidget> on ConsumerState
     }
   }
 
-  /// Mark enquiry as "not_interested" (for past events in In Talks tab)
-  Future<void> markAsNotInterested(String enquiryId, String userId) async {
-    try {
-      final repository = ref.read(enquiryRepositoryProvider);
-
-      // The reason sheet doubles as the confirmation step.
-      final lostPrompt = await promptLostReasonIfNeeded(context, 'not_interested');
-      if (!lostPrompt.proceed || !mounted) return;
-
-      await repository.updateStatus(
-        id: enquiryId,
-        nextStatus: 'not_interested',
-        userId: userId,
-        lostReason: lostPrompt.choice,
-      );
-
-      if (mounted) {
-        showSnack('Enquiry marked as Not Interested');
-      }
-    } catch (e) {
-      if (mounted) {
-        showSnack('Failed to update status: $e');
+  Future<void> shareEnquiry(Enquiry enquiry) async {
+    // The name stored on the enquiry can be missing or out of date.
+    final uid = enquiry.assignedTo?.trim() ?? '';
+    var assignee = 'Unassigned';
+    if (uid.isNotEmpty) {
+      try {
+        assignee = await ref.read(userDisplayNameProvider(uid).future);
+      } catch (_) {
+        assignee = enquiry.assigneeName ?? 'Unknown';
       }
     }
-  }
-
-  Future<void> showUpdateStatusSheet(Enquiry enquiry) async {
-    if (!mounted) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => UpdateStatusSheet(enquiry: enquiry),
-    );
-  }
-
-  Future<void> shareEnquiry(Enquiry enquiry) async {
     final buffer = StringBuffer()
       ..writeln('Enquiry: ${enquiry.customerName}')
       ..writeln('Event: ${enquiry.eventTypeDisplay}')
       ..writeln('Status: ${enquiry.statusDisplay}')
-      ..writeln('Event date: ${formatDateLabel(enquiry.eventDate)}')
-      ..writeln('Assigned to: ${enquiry.assigneeName ?? 'Unassigned'}')
+      ..writeln(
+        'Event date: '
+        '${enquiry.eventDate.year <= 1971 ? 'Not decided yet' : formatDateLabel(enquiry.eventDate)}',
+      )
+      ..writeln('Assigned to: $assignee')
       ..writeln('Phone: ${enquiry.customerPhone ?? 'N/A'}')
       ..writeln(
         'Notes: ${enquiry.notes?.trim().isNotEmpty == true ? enquiry.notes!.trim() : 'N/A'}',

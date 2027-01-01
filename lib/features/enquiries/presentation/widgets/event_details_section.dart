@@ -38,7 +38,7 @@ class EventDetailsSection extends StatelessWidget {
   }
 
   String _formatDate(dynamic value) {
-    if (value == null) return 'N/A';
+    if (value == null) return 'Date not decided yet';
     DateTime? date;
     if (value is Timestamp) {
       date = value.toDate();

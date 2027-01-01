@@ -10,6 +10,8 @@ import '../../data/reengagement_repository.dart';
 import '../../domain/enquiry_occasion.dart';
 import '../../domain/occasion_kind.dart';
 import '../../domain/occasion_reminder.dart';
+import '../../domain/reengagement_config.dart';
+import '../reengagement_providers.dart';
 
 /// "Yearly reminder" card on a completed enquiry: occasion kind, date and person,
 /// an on/off switch (`occasionReminders`) and Edit (admin: kind / date / person;
@@ -29,6 +31,9 @@ class YearlyReminderCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final occasion = EnquiryOccasion.fromEnquiry(enquiryData);
+    final leadDays =
+        ref.watch(reengagementConfigProvider).valueOrNull?.leadDays ??
+        ReengagementConfig.defaultLeadDays;
     final s = AppSurfaces.of(context);
     final cs = Theme.of(context).colorScheme;
     final t = Theme.of(context).textTheme;
@@ -58,7 +63,7 @@ class YearlyReminderCard extends ConsumerWidget {
             Expanded(
               child: Text(
                 occasion.remindersOn
-                    ? 'The team is reminded a month before'
+                    ? 'The team is reminded $leadDays days before'
                     : 'Reminders are off for this event',
                 style: t.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
               ),

@@ -187,3 +187,49 @@ export async function movePendingRemindersAssignee(
   logger.info("movePendingRemindersAssignee", { enquiryId: id, newAssignee, moved });
   return moved;
 }
+
+/**
+ * The customer's name or phone was corrected on an enquiry: pending yearly reminders
+ * for it get the new details, otherwise the wish goes to the old number. A new phone
+ * also changes the doc id (`{phone}_{kind}_{year}`), so the reminder moves; when the
+ * customer already has one under the new number, that one is kept.
+ */
+export async function movePendingRemindersCustomer(
+  db: FirebaseFirestore.Firestore,
+  enquiryId: string,
+  customer: { customerName: string; customerPhone: string | null; phoneNormalized: string },
+): Promise<number> {
+  const id = enquiryId.trim();
+  if (!id) return 0;
+  const snap = await db
+    .collection("reminders")
+    .where("enquiryId", "==", id)
+    .where("status", "==", "pending")
+    .get();
+  for (const doc of snap.docs) {
+    const data = doc.data();
+    const next = { ...customer, updatedAt: FieldValue.serverTimestamp() };
+    const newId = reminderIdForPhone(doc.id, str(data.phoneNormalized), customer.phoneNormalized);
+    if (!newId) {
+      await doc.ref.update(next);
+      continue;
+    }
+    const target = db.collection("reminders").doc(newId);
+    await db.runTransaction(async (tx) => {
+      const existing = await tx.get(target);
+      if (!existing.exists) tx.set(target, { ...data, ...next });
+      tx.delete(doc.ref);
+    });
+  }
+  return snap.size;
+}
+
+function str(raw: unknown): string {
+  return typeof raw === "string" ? raw.trim() : "";
+}
+
+/** The doc id under [newPhone], or null when the reminder keeps its id. Pure. */
+export function reminderIdForPhone(docId: string, oldPhone: string, newPhone: string): string | null {
+  if (!oldPhone || newPhone.length < 7 || oldPhone === newPhone) return null;
+  return docId.startsWith(`${oldPhone}_`) ? `${newPhone}${docId.slice(oldPhone.length)}` : null;
+}

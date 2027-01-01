@@ -20,11 +20,13 @@ import {
   isFollowUpPushDue,
   isOpenCallbackReached,
   isPreEventConfirmDue,
+  isPreEventConfirmNotified,
   nextAutoDueAt,
   nextIstSlot,
   parseFollowUpConfig,
   planFollowUpOnWrite,
   preEventConfirmNotificationContent,
+  preEventConfirmNotificationId,
   reminderRecipients,
   scheduleUpdate,
 } from "./followUpsLogic";
@@ -173,23 +175,25 @@ export type ReminderRunStats = {
 export type ReminderMatch = {
   id: string;
   data: Record<string, unknown>;
-  eventDate: Date;
-  daysUntil: number;
+  /** Null = no event date decided yet. */
+  eventDate: Date | null;
+  daysUntil: number | null;
   preEvent: boolean;
 };
 
 function reminderGroup(match: ReminderMatch, now: Date): number {
   if (match.preEvent) return 0;
   if (isOpenCallbackReached(match.data, now)) return 1;
-  if (match.daysUntil <= FOLLOW_UP_WINDOW_DAYS) return 2;
-  return 3;
+  if (match.daysUntil != null && match.daysUntil <= FOLLOW_UP_WINDOW_DAYS) return 2;
+  return match.daysUntil != null ? 3 : 4;
 }
 
 export function compareReminderMatches(a: ReminderMatch, b: ReminderMatch, now: Date): number {
   const group = reminderGroup(a, now) - reminderGroup(b, now);
   if (group !== 0) return group;
-  if (a.daysUntil !== b.daysUntil) return a.daysUntil - b.daysUntil;
-  return a.eventDate.getTime() - b.eventDate.getTime();
+  const byDays = (a.daysUntil ?? Infinity) - (b.daysUntil ?? Infinity);
+  if (byDays !== 0 && !Number.isNaN(byDays)) return byDays;
+  return (a.eventDate?.getTime() ?? 0) - (b.eventDate?.getTime() ?? 0);
 }
 
 /**
@@ -256,6 +260,22 @@ export async function runFollowUpReminders(
     }
   };
 
+  // "Date not decided yet": stored as eventDate null, which the range query above skips.
+  const collectUndated = async () => {
+    const snap = await db
+      .collection("enquiries")
+      .where("statusValue", "in", pipelineValues)
+      .where("eventDate", "==", null)
+      .limit(QUERY_LIMIT)
+      .get();
+    stats.candidates += snap.size;
+    for (const doc of snap.docs) {
+      const data = doc.data() as Record<string, unknown>;
+      if (!isFollowUpPushDue(data, now)) continue;
+      matches.push({ id: doc.id, data, eventDate: null, daysUntil: null, preEvent: false });
+    }
+  };
+
   const collectPreEvent = async () => {
     // eventDate is last function; widen so multi-day bookings whose first
     // function is today+2 are still found, then filter in isPreEventConfirmDue.
@@ -274,10 +294,9 @@ export async function runFollowUpReminders(
       stats.candidates += page.size;
       for (const doc of page.docs) {
         const data = doc.data() as Record<string, unknown>;
-        if (data.preEventConfirmNotifiedAt) continue;
         if (!isPreEventConfirmDue(data, now)) continue;
         const eventDate = earliestUpcomingFunctionDate(data, now);
-        if (!eventDate) continue;
+        if (!eventDate || isPreEventConfirmNotified(data, eventDate)) continue;
         const daysUntil = daysUntilFollowUpEvent(data, now) ?? PRE_EVENT_CONFIRM_MAX_DAYS;
         matches.push({
           id: doc.id,
@@ -293,6 +312,7 @@ export async function runFollowUpReminders(
   };
 
   await collectPipeline();
+  await collectUndated();
   await collectPreEvent();
   matches.sort((a, b) => compareReminderMatches(a, b, now));
   stats.matched = matches.length;
@@ -311,9 +331,12 @@ export async function runFollowUpReminders(
     const individual = list.slice(0, MAX_INDIVIDUAL);
     const overflow = list.length - individual.length;
     for (const m of individual) {
-      const id = m.preEvent ? `pec_${m.id}` : followUpNotificationId(m.id, now);
-      const content = m.preEvent
-        ? preEventConfirmNotificationContent(m.id, m.data, m.eventDate)
+      const confirmDate = m.preEvent ? m.eventDate : null;
+      const id = confirmDate
+        ? preEventConfirmNotificationId(m.id, confirmDate)
+        : followUpNotificationId(m.id, now);
+      const content = confirmDate
+        ? preEventConfirmNotificationContent(m.id, m.data, confirmDate)
         : followUpNotificationContent(m.id, m.data, m.daysUntil, m.eventDate);
       try {
         await db.collection("users").doc(uid).collection("notifications").doc(id).create({

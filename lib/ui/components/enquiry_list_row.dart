@@ -43,7 +43,6 @@ class EnquiryListRow extends StatelessWidget {
     this.compact = false,
     this.showStatusChip = true,
     this.locationPending = false,
-    this.amountPending = false,
     this.setupChipLabel,
     this.showChevron = true,
     this.bordered = false,
@@ -77,9 +76,6 @@ class EnquiryListRow extends StatelessWidget {
 
   /// Approved without a known location: a small "Location pending" pill on line 2.
   final bool locationPending;
-
-  /// Admins: approved / completed without a total amount — "Amount pending" pill.
-  final bool amountPending;
 
   /// e.g. "Setup 2:00 PM" from eventDay.setupStart.
   final String? setupChipLabel;
@@ -171,7 +167,6 @@ class EnquiryListRow extends StatelessWidget {
                 ),
                 if (line2.isNotEmpty ||
                     locationPending ||
-                    amountPending ||
                     (setupChipLabel != null && setupChipLabel!.isNotEmpty)) ...[
                   const SizedBox(height: 3),
                   Row(
@@ -191,7 +186,6 @@ class EnquiryListRow extends StatelessWidget {
                       for (final pill in [
                         if (setupChipLabel != null && setupChipLabel!.isNotEmpty) setupChipLabel!,
                         if (locationPending) 'Location pending',
-                        if (amountPending) 'Amount pending',
                       ]) ...[
                         const SizedBox(width: AppTokens.space2),
                         Flexible(child: _PendingPill(label: pill)),
@@ -333,7 +327,7 @@ class _DateBlock extends StatelessWidget {
   }
 }
 
-/// Small amber pill on line 2: "Location pending" / "Amount pending".
+/// Small amber pill on line 2, e.g. "Location pending".
 class _PendingPill extends StatelessWidget {
   const _PendingPill({required this.label});
 

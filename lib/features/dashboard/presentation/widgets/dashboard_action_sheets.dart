@@ -2,40 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/a11y/semantics_ext.dart';
 import '../../../../core/theme/tokens.dart';
-import '../../../enquiries/domain/enquiry.dart';
-import '../../../enquiries/presentation/widgets/status_inline_control.dart';
-
-/// Bottom-sheet body for changing an enquiry's status from a dashboard row.
-/// Persistence is handled inside [StatusInlineControl].
-class UpdateStatusSheet extends StatelessWidget {
-  const UpdateStatusSheet({super.key, required this.enquiry});
-
-  final Enquiry enquiry;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppTokens.space4,
-        AppTokens.space4,
-        AppTokens.space4,
-        AppTokens.space6,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Update status', style: theme.textTheme.titleMedium).withHeaderSemantics(),
-          const SizedBox(height: AppTokens.space3),
-          StatusInlineControl(enquiry: enquiry),
-          const SizedBox(height: AppTokens.space3),
-          Text('Changes are saved automatically.', style: theme.textTheme.bodySmall),
-        ],
-      ),
-    );
-  }
-}
 
 /// Bottom-sheet body for editing follow-up notes.
 ///

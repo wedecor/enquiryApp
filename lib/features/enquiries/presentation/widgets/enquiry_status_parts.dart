@@ -165,3 +165,58 @@ class EnquiryStatusOption extends StatelessWidget {
     );
   }
 }
+
+/// One status as a plain full-width row with a hairline above it (long-press sheet).
+class EnquiryStatusRow extends StatelessWidget {
+  const EnquiryStatusRow({
+    super.key,
+    required this.label,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final Color color;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppSurfaces.of(context);
+    final cs = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: AppTokens.minTapTarget),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: s.microBorder)),
+          ),
+          child: Row(
+            children: [
+              StatusDot(color: color, size: 10),
+              const SizedBox(width: AppTokens.space3),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.bodyLarge?.copyWith(
+                    color: cs.onSurface,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+                  ),
+                ),
+              ),
+              if (selected)
+                Icon(Icons.check_rounded, color: s.accentInk, size: AppTokens.iconMedium),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

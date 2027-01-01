@@ -2,8 +2,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/constants/status_vocabulary.dart';
 import '../../../core/providers/audit_provider.dart';
 import '../../../core/services/audit_service.dart';
+import '../../../core/services/contact_log_service.dart';
 import '../../../core/services/firestore_service.dart';
 
 final followUpServiceProvider = Provider<FollowUpService>((ref) {
@@ -63,15 +65,31 @@ class FollowUpService {
   static String _describe(DateTime? dueAt) =>
       dueAt == null ? 'none' : 'due ${DateFormat('d MMM yyyy, h:mm a').format(dueAt)}';
 
-  /// Marks the open follow-up done (call made / customer reached).
+  /// Marks the open follow-up done: the customer was reached, so it is logged as a
+  /// contact and a New enquiry moves to In Talks. [enquiryData] = the enquiry as shown.
   Future<void> complete({
     required String enquiryId,
     required String userId,
+    required Map<String, dynamic> enquiryData,
     DateTime? previousDueAt,
   }) async {
     final ref = _firestoreService.enquiriesCollection.doc(enquiryId);
+    final promote = ContactLogService.statusPromotionFields(
+      enquiryData,
+      type: ContactType.manual,
+      uid: userId,
+    );
     final batch = _firestoreService.firestore.batch()
-      ..update(ref, completionFields(userId))
+      ..update(ref, {
+        ...ContactLogService.contactUpdateFields(enquiryData, type: ContactType.manual),
+        ...promote,
+        ...completionFields(userId),
+      })
+      ..set(ref.collection('contacts').doc(), {
+        'type': ContactType.manual.value,
+        'at': FieldValue.serverTimestamp(),
+        'by': userId,
+      })
       ..set(
         _auditService.newHistoryRef(enquiryId),
         _auditService.buildHistoryEntry(
@@ -80,6 +98,16 @@ class FollowUpService {
           newValue: 'completed',
         ),
       );
+    if (promote.isNotEmpty) {
+      batch.set(
+        _auditService.newHistoryRef(enquiryId),
+        _auditService.buildHistoryEntry(
+          fieldChanged: 'statusValue',
+          oldValue: ContactLogService.promotionOldStatus(enquiryData),
+          newValue: EnquiryStatus.inTalks.value,
+        ),
+      );
+    }
     await batch.commit();
   }
 

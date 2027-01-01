@@ -12,6 +12,7 @@ import { IST_TIME_ZONE, istDayStart } from "./istTime";
 import { planOccasionStamps, stampFields } from "./occasionStamping";
 import { notificationExpireAt } from "./notificationTtl";
 import { isActiveUserData } from "./auth";
+import { backfillNameSearch } from "./enquiryDerived";
 import { OccasionStamp } from "./reengagementLogic";
 import { LOST_REASON_DATE_PASSED } from "./lostReasonVocabulary";
 
@@ -25,6 +26,18 @@ const MAX_BATCH_WRITES = 450;
 const SYSTEM_USER = "system";
 
 type Recipient = { uid: string };
+
+/** Push for a booking that completed by itself: says what to do next. */
+export function eventDoneContent(
+  customerName: string,
+  eventTypeLabel: string | null,
+): { title: string; body: string } {
+  const label = eventTypeLabel?.trim() || "event";
+  return {
+    title: `${customerName}'s ${label} is done`,
+    body: "Send a thank-you and ask for a Google review",
+  };
+}
 
 function truncate(value: string, max: number): string {
   return value.length <= max ? value : `${value.slice(0, max - 1)}…`;
@@ -246,15 +259,14 @@ export async function runAutoExpire(
           const customerName = (doc.get("customerName") as string | undefined) || "Unknown Customer";
           const oldLabel = statusLabel(oldStatus);
           const newLabel = statusLabel(rule.to);
-          const title = "Enquiry Auto-Completed";
-          const body = truncate(
-            `Status changed from ${oldLabel} to ${newLabel} for ${customerName} (event date passed)`,
-            500,
+          const { title, body } = eventDoneContent(
+            customerName,
+            (doc.get("eventTypeLabel") as string | undefined) ?? null,
           );
           for (const recipient of recipients) {
             batch.set(db.collection("users").doc(recipient.uid).collection("notifications").doc(), {
               title: truncate(title, 120),
-              body,
+              body: truncate(body, 500),
               type: "status_update",
               enquiryId: doc.id,
               data: {
@@ -322,11 +334,18 @@ export async function runAutoExpire(
 
 export const autoExpireEnquiries = onSchedule(
   {
-    schedule: "0 */4 * * *",
+    // Morning, midday and evening only: bookings that ended yesterday complete at 08:00,
+    // and nobody is woken by a push at midnight or 4 AM.
+    schedule: "0 8,12,20 * * *",
     timeZone: IST_TIME_ZONE,
     retryCount: 0,
   },
   async () => {
     await runAutoExpire(getFirestore());
+    try {
+      await backfillNameSearch(getFirestore());
+    } catch (error: any) {
+      logger.error("Name search backfill failed", { error: error?.message });
+    }
   },
 );

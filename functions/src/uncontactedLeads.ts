@@ -2,6 +2,7 @@ import { logger } from "firebase-functions/v2";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { isActiveUserData } from "./auth";
+import { isCallbackOpen } from "./followUpsLogic";
 import { IST_OFFSET_MS, IST_TIME_ZONE, istDayStart } from "./istTime";
 import { notificationExpireAt } from "./notificationTtl";
 import { canonicalStatus, rawStatusValuesFor } from "./statusVocabulary";
@@ -62,6 +63,32 @@ export function uncontactedClockStart(createdAt: Date): Date {
   return createdAt;
 }
 
+function isWebsiteLead(data: Record<string, unknown>): boolean {
+  return str(data.createdBy) === WEBSITE_LEAD_CREATED_BY;
+}
+
+/**
+ * Website leads: every active admin + the assignee. App leads: first the assignee alone,
+ * the next morning also the person who entered it (who is told first when nobody active
+ * is assigned).
+ */
+export function uncontactedRecipients(
+  data: Record<string, unknown>,
+  stage: UncontactedAlertStage,
+  activeIds: ReadonlySet<string>,
+  adminIds: readonly string[],
+): string[] {
+  const assignee = str(data.assignedTo);
+  const activeAssignee = assignee && activeIds.has(assignee) ? assignee : null;
+  const out = new Set<string>(isWebsiteLead(data) ? adminIds : []);
+  if (activeAssignee) out.add(activeAssignee);
+  if (!isWebsiteLead(data) && (stage === 2 || !activeAssignee)) {
+    const creator = str(data.createdBy);
+    if (creator && activeIds.has(creator)) out.add(creator);
+  }
+  return [...out];
+}
+
 export type UncontactedAlertStage = 1 | 2;
 
 /**
@@ -79,9 +106,13 @@ export function planUncontactedAlert(
   if (data.mergedInto) return null;
   if (canonicalStatus(data.statusValue) !== "new") return null;
   if (data.firstContactAt != null || data.lastContactAt != null) return null;
-  // Manual / staff / admin creates never alert — only website form leads.
-  // (App create stamps contact when "Already spoke" is on; this covers old builds.)
-  if (str(data.createdBy) !== WEBSITE_LEAD_CREATED_BY) return null;
+  // Website leads, and leads entered in the app for someone else to call (or for nobody
+  // yet). A lead its own creator keeps is not chased, nor one with a callback planned.
+  if (!isWebsiteLead(data)) {
+    const creator = str(data.createdBy);
+    if (!creator || str(data.assignedTo) === creator) return null;
+    if (isCallbackOpen(data)) return null;
+  }
 
   const createdAt = toDate(data.createdAt);
   if (!createdAt) return null;
@@ -204,9 +235,7 @@ export async function runUncontactedLeadAlerts(
   for (const m of matches) {
     const stampField = m.stage === 1 ? "uncontactedAlert1At" : "uncontactedAlert2At";
     const content = uncontactedNotificationContent(m.id, m.data);
-    const assignee = str(m.data.assignedTo);
-    const recipients = new Set<string>(adminIds);
-    if (assignee && activeIds.has(assignee)) recipients.add(assignee);
+    const recipients = uncontactedRecipients(m.data, m.stage, activeIds, adminIds);
 
     try {
       await db.collection("enquiries").doc(m.id).update({

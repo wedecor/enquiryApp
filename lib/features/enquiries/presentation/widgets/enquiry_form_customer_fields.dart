@@ -12,6 +12,7 @@ class EnquiryFormCustomerFields extends StatelessWidget {
     required this.nameController,
     required this.phoneController,
     required this.emailController,
+    required this.whatsappController,
     required this.locationController,
     required this.locationPlace,
     required this.onLocationPlaceChanged,
@@ -23,6 +24,7 @@ class EnquiryFormCustomerFields extends StatelessWidget {
   final TextEditingController nameController;
   final TextEditingController phoneController;
   final TextEditingController emailController;
+  final TextEditingController whatsappController;
   final TextEditingController locationController;
 
   /// Google Maps place attached to the location text (null for free text).
@@ -98,6 +100,22 @@ class EnquiryFormCustomerFields extends StatelessWidget {
               return null;
             },
           ),
+        ),
+        const SizedBox(height: kEnquiryFieldGap),
+        TextFormField(
+          controller: whatsappController,
+          scrollPadding: kEnquiryFieldScrollPadding,
+          keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(
+            labelText: 'WhatsApp number (only if different)',
+            prefixIcon: Icon(Icons.chat_outlined),
+          ),
+          validator: (value) {
+            final digits = (value ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+            if ((value ?? '').trim().isEmpty) return null;
+            if (digits.length < 7 || digits.length > 15) return 'Enter a valid WhatsApp number';
+            return null;
+          },
         ),
         if (phoneFooter != null) ...[const SizedBox(height: AppTokens.space3), phoneFooter!],
         if (showLocation) ...[
