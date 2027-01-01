@@ -1,17 +1,21 @@
 {
-  "version": "2.0.59",
-  "buildNumber": 98,
-  "releaseDate": "2026-12-26",
-  "releaseNotes": "Weekly reminders for events more than 10 days away. New Call back on date. Lead Source must be chosen. Website leads show where they came from.",
-  "downloadUrl": "https://wedecorenquries.web.app/android/we-decor-enquiries-2.0.59-98.apk",
-  "sha256": "ecf2ce3ab73b40d54516c5df139a28cda8bdce5467f9e93d38ba7c9f6347544a",
+  "version": "2.0.60",
+  "buildNumber": 99,
+  "releaseDate": "2027-01-01",
+  "releaseNotes": "Set the status while adding an enquiry. Simpler long-press menu. The app asks if the customer answered your call. Search finds any part of a name.",
+  "downloadUrl": "https://wedecorenquries.web.app/android/we-decor-enquiries-2.0.60-99.apk",
+  "sha256": "d5d4d9f7b796045a75420f3131a8a208ac2eab9cd2522f2f7da325748e5a97dc",
   "forceUpdate": false,
   "minSupportedBuildNumber": 88,
   "features": [
-    "Weekly reminders for events more than 10 days away",
-    "New Call back on date",
-    "Lead Source must be chosen",
-    "Website leads show where they came from"
+    "Set the status while adding an enquiry",
+    "Simpler long-press menu with Call and WhatsApp",
+    "No-answer calls are reminded the next morning",
+    "Date not decided yet",
+    "Search by any part of the name"
   ],
-  "bugFixes": []
+  "bugFixes": [
+    "Booked customers get the right WhatsApp message",
+    "Crew message uses the right venue for each function"
+  ]
 }
