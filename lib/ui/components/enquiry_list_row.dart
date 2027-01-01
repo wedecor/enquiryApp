@@ -270,30 +270,34 @@ class _DateBlock extends StatelessWidget {
 
     final Widget inner;
     if (date != null) {
-      inner = Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            DateFormat('d').format(date!),
-            style: t.titleLarge?.copyWith(
-              fontSize: compact ? 18 : 22,
-              fontWeight: FontWeight.w800,
-              height: 1,
-              letterSpacing: -0.8,
-              fontFeatures: const [FontFeature.tabularFigures()],
+      inner = FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              DateFormat('d').format(date!),
+              style: t.titleLarge?.copyWith(
+                fontSize: compact ? 18 : 22,
+                fontWeight: FontWeight.w800,
+                height: 1,
+                letterSpacing: -0.8,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            DateFormat('MMM').format(date!).toUpperCase(),
-            style: t.labelSmall?.copyWith(
-              fontSize: 9.5,
-              fontWeight: FontWeight.w400,
-              letterSpacing: 1.6,
-              color: cs.onSurfaceVariant,
+            const SizedBox(height: 2),
+            Text(
+              DateFormat('MMM').format(date!).toUpperCase(),
+              style: t.labelSmall?.copyWith(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w400,
+                letterSpacing: 1.6,
+                color: cs.onSurfaceVariant,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       );
     } else {
       inner = Padding(

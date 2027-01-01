@@ -357,6 +357,7 @@ class _StatusDropdownState extends ConsumerState<StatusDropdown> {
                   key: _fieldKey,
                   // CRITICAL: Always ensure value is valid or null
                   initialValue: _getValidValue(widget.value),
+                  isExpanded: true,
                   borderRadius: AppRadius.large,
                   dropdownColor: AppSurfaces.of(context).glassFillStrong,
                   icon: const Icon(Icons.expand_more_rounded),
@@ -380,7 +381,10 @@ class _StatusDropdownState extends ConsumerState<StatusDropdown> {
                   items: _statuses.map((status) {
                     return DropdownMenuItem<String>(
                       value: status['value'],
-                      child: Text(status['label'] ?? status['value'] ?? ''),
+                      child: Text(
+                        status['label'] ?? status['value'] ?? '',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     );
                   }).toList(),
                   onChanged: widget.onChanged,
